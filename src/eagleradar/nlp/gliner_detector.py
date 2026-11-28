@@ -1,5 +1,3 @@
-from gliner import GLiNER
-
 from eagleradar.nlp.place_mention import PlaceMention
 
 # Name des vortrainierten GLiNER-Modells.
@@ -33,6 +31,10 @@ def load_model():
 
     # Lädt das Modell nur beim ersten Aufruf.
     if _model is None:
+        # Import erst hier: gliner ist ein optionales Extra (uv sync --extra nlp),
+        # damit Tests und CI ohne PyTorch laufen.
+        from gliner import GLiNER
+
         _model = GLiNER.from_pretrained(MODEL_NAME)
 
     return _model
