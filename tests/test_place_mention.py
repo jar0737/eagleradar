@@ -4,6 +4,7 @@ from pydantic import ValidationError
 from eagleradar.nlp.place_mention import PlaceMention
 
 
+# Prüft, ob ein PlaceMention mit gültigen Daten erstellt werden kann
 def test_place_mention_creation():
     place = PlaceMention(
         text="Skalitzer Str.",
@@ -16,12 +17,14 @@ def test_place_mention_creation():
         source="video_description",
     )
 
+    # Prüft, ob die übergebenen Werte korrekt gespeichert wurden
     assert place.text == "Skalitzer Str."
     assert place.normalized_name == "Skalitzer Straße"
     assert place.type == "street"
     assert place.source == "video_description"
 
 
+# Prüft, ob ein ungültiger Konfidenzwert abgelehnt wird
 def test_invalid_confidence():
     with pytest.raises(ValidationError):
         PlaceMention(
@@ -36,6 +39,7 @@ def test_invalid_confidence():
         )
 
 
+# Prüft, ob ungültige Textpositionen abgelehnt werden
 def test_invalid_positions():
     with pytest.raises(ValidationError):
         PlaceMention(
@@ -50,6 +54,7 @@ def test_invalid_positions():
         )
 
 
+# Prüft, ob eine nicht erlaubte Quelle abgelehnt wird
 def test_invalid_source():
     with pytest.raises(ValidationError):
         PlaceMention(

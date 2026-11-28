@@ -5,13 +5,10 @@ from eagleradar.nlp.place_extractor import (
     match_gazetteer,
     merge_places,
 )
-from eagleradar.nlp.place_mention import (
-    IntersectionRelation,
-    PlaceExtractionResult,
-    PlaceMention,
-)
+from eagleradar.nlp.place_mention import IntersectionRelation, PlaceExtractionResult, PlaceMention
 
 
+# Ersetzt GLiNER durch einen Detector ohne Treffer
 def mock_gliner_empty(monkeypatch):
     """Ersetzt GLiNER durch einen Detector ohne Treffer."""
 
@@ -21,6 +18,7 @@ def mock_gliner_empty(monkeypatch):
     )
 
 
+# Erstellt einen PlaceMention für die Tests
 def create_mention(
     text,
     normalized_name,
@@ -42,9 +40,10 @@ def create_mention(
     )
 
 
-# Gazetteer matching
+# Gazetteer Matching
 
 
+# Prüft, ob ein Alias dem offiziellen Namen zugeordnet wird
 def test_match_gazetteer_alias():
     place = create_mention(
         "Kotti",
@@ -63,6 +62,7 @@ def test_match_gazetteer_alias():
     assert results[0].type == "station"
 
 
+# Prüft die Zuordnung mehrerer Ortsnamen zum Gazetteer
 def test_match_multiple_gazetteer_places():
     text = "Wir treffen uns am Kotti und später am Alex."
 
@@ -91,6 +91,7 @@ def test_match_multiple_gazetteer_places():
     assert results[1].normalized_name == "Alexanderplatz"
 
 
+# Prüft, ob offizielle Namen korrekt erkannt werden
 def test_match_official_gazetteer_name():
     place = create_mention(
         "Alexanderplatz",
@@ -107,6 +108,7 @@ def test_match_official_gazetteer_name():
     assert results[0].normalized_name == "Alexanderplatz"
 
 
+# Prüft, ob unbekannte Ortsnamen unverändert bleiben
 def test_unknown_place_remains_unchanged():
     place = create_mention(
         "Unbekannter Ort",
@@ -123,6 +125,7 @@ def test_unknown_place_remains_unchanged():
     assert results[0].normalized_name == "Unbekannter Ort"
 
 
+# Prüft, ob der Fuzzy Score und die Erkennungsmethode gespeichert werden
 def test_match_gazetteer_saves_fuzzy_score():
     place = create_mention(
         "Alexanderplaz",
@@ -144,9 +147,10 @@ def test_match_gazetteer_saves_fuzzy_score():
     assert result[0].confidence == 0.75
 
 
-# Basic extraction
+# Basic Extraction
 
 
+# Prüft, ob Regex und GLiNER gemeinsam Ortsangaben erkennen
 def test_find_places_basic_combines_detectors(monkeypatch):
     text = "Treffen am Kotti und später an der Skalitzer Str."
 
@@ -163,6 +167,7 @@ def test_find_places_basic_combines_detectors(monkeypatch):
         confidence=0.93,
     )
 
+    # Simuliert einen GLiNER-Treffer
     monkeypatch.setattr(
         "eagleradar.nlp.place_extractor.find_gliner_places",
         lambda text, source: [gliner_mention],
@@ -174,6 +179,7 @@ def test_find_places_basic_combines_detectors(monkeypatch):
     assert any(place.text == "Skalitzer Str." for place in results)
 
 
+# Prüft, ob die ursprünglichen Textstellen korrekt erhalten bleiben
 def test_find_places_basic_preserves_original_text(monkeypatch):
     mock_gliner_empty(monkeypatch)
 
@@ -185,6 +191,7 @@ def test_find_places_basic_preserves_original_text(monkeypatch):
         assert text[place.start : place.end] == place.text
 
 
+# Prüft, ob die erkannten Orte nach ihrer Position sortiert sind
 def test_find_places_basic_sorts_results(monkeypatch):
     mock_gliner_empty(monkeypatch)
 
@@ -197,13 +204,15 @@ def test_find_places_basic_sorts_results(monkeypatch):
     assert positions == sorted(positions)
 
 
+# Prüft, ob bei leerer Eingabe keine Treffer zurückgegeben werden
 def test_find_places_basic_empty_input():
     assert find_places_basic("") == []
 
 
-# Merge behavior
+# Merge-Verhalten
 
 
+# Prüft, ob identische Treffer zusammengeführt werden
 def test_merge_identical_places():
     first = create_mention(
         "Alexanderplatz",
@@ -229,6 +238,7 @@ def test_merge_identical_places():
     assert set(results[0].detected_by) == {"gliner", "regex"}
 
 
+# Prüft, ob überlappende Treffer mit gleichem Namen zusammengeführt werden
 def test_merge_overlapping_places_with_same_name():
     first = create_mention(
         "Alexanderplatz",
@@ -261,6 +271,7 @@ def test_merge_overlapping_places_with_same_name():
     assert results[0].type == "station"
 
 
+# Prüft, ob unterschiedliche Ortsnamen trotz Überschneidung getrennt bleiben
 def test_overlapping_different_places_are_not_merged():
     first = create_mention(
         "Alexanderplatz",
@@ -285,10 +296,12 @@ def test_overlapping_different_places_are_not_merged():
     assert len(results) == 2
 
 
+# Prüft, ob eine leere Liste unverändert zurückgegeben wird
 def test_merge_empty_list():
     assert merge_places([]) == []
 
 
+# Prüft, ob unterschiedliche Ortsnamen an derselben Position getrennt bleiben
 def test_merge_keeps_different_places_at_same_position():
     place1 = create_mention(
         "Alexanderplatz",
@@ -313,9 +326,10 @@ def test_merge_keeps_different_places_at_same_position():
     assert len(result) == 2
 
 
-# Complete extraction result
+# Vollständiges Extraktionsergebnis
 
 
+# Prüft, ob die Extraktion Orte und Kreuzungsbeziehungen zurückgibt
 def test_extract_places_returns_extraction_result(monkeypatch):
     mock_gliner_empty(monkeypatch)
 
@@ -332,6 +346,7 @@ def test_extract_places_returns_extraction_result(monkeypatch):
     assert isinstance(result.relations[0], IntersectionRelation)
 
 
+# Prüft, ob die Textpositionen beider Straßen korrekt gespeichert werden
 def test_extract_places_preserves_intersection_positions(monkeypatch):
     mock_gliner_empty(monkeypatch)
 
@@ -347,6 +362,7 @@ def test_extract_places_preserves_intersection_positions(monkeypatch):
     assert text[relation.street2_start : relation.street2_end] == ("Oranienstr.")
 
 
+# Prüft, ob bei leerer Eingabe ein leeres Extraktionsergebnis zurückkommt
 def test_extract_places_empty_input():
     result = extract_places("")
 
