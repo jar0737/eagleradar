@@ -22,8 +22,8 @@ Team rules for handling social media data. Check them with your supervisor and a
 
 ## Geodata
 
-The gazetteer `data/sample/gazetteer.csv` is built from these downloads with
-`scripts/build_gazetteer.py`. Put them in `data/raw/geo/` (git-ignored).
+The gazetteer `data/sample/gazetteer.csv` and the street crossings `data/sample/intersections.csv`
+are built from these downloads with `scripts/build_gazetteer.py`. Put them in `data/raw/geo/` (git-ignored).
 
 | Download | Content | Source | Licence |
 |---|---|---|---|

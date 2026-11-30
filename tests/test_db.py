@@ -12,7 +12,14 @@ from eagleradar.db import check
 from eagleradar.geo.gazetteer import Place, load, read_db
 from eagleradar.geo.geocoder import geocode_mentions
 
-PROJECT_TABLES = {"posts", "post_images", "place_mentions", "geocode_cache", "places"}
+PROJECT_TABLES = {
+    "posts",
+    "post_images",
+    "place_mentions",
+    "geocode_cache",
+    "places",
+    "intersections",
+}
 
 
 def test_database_has_postgis(conn):
