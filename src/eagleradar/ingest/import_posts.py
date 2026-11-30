@@ -10,7 +10,6 @@ from dotenv import load_dotenv
 
 from eagleradar.db import connect
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DATA_FILE = PROJECT_ROOT / "data" / "sample" / "posts.jsonl"
 
@@ -37,9 +36,7 @@ def load_posts(path: Path) -> list[dict]:
             try:
                 post = json.loads(line)
             except json.JSONDecodeError as error:
-                raise ValueError(
-                    f"Invalid JSON on line {line_number}: {error}"
-                ) from error
+                raise ValueError(f"Invalid JSON on line {line_number}: {error}") from error
 
             posts.append(post)
 
@@ -58,16 +55,13 @@ def import_posts() -> None:
 
     inserted = 0
 
-    with connect() as connection:
-        with connection.cursor() as cursor:
-            for post in posts:
-                author = post.get("author")
-                author_pseudonym = (
-                    pseudonymize(author, secret) if author else None
-                )
+    with connect() as connection, connection.cursor() as cursor:
+        for post in posts:
+            author = post.get("author")
+            author_pseudonym = pseudonymize(author, secret) if author else None
 
-                cursor.execute(
-                    """
+            cursor.execute(
+                """
                     INSERT INTO posts (
                         source,
                         source_post_id,
@@ -79,18 +73,18 @@ def import_posts() -> None:
                     VALUES (%s, %s, %s, %s, %s, %s)
                     ON CONFLICT (source, source_post_id) DO NOTHING
                     """,
-                    (
-                        post["source"],
-                        post["id"],
-                        author_pseudonym,
-                        post["text"],
-                        post["timestamp"],
-                        post.get("url"),
-                    ),
-                )
+                (
+                    post["source"],
+                    post["id"],
+                    author_pseudonym,
+                    post["text"],
+                    post["timestamp"],
+                    post.get("url"),
+                ),
+            )
 
-                if cursor.rowcount == 1:
-                    inserted += 1
+            if cursor.rowcount == 1:
+                inserted += 1
 
     print(f"Import finished: {inserted} new posts.")
     print(f"Read {len(posts)} posts from {DATA_FILE.name}.")
