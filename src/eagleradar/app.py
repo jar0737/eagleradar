@@ -3,8 +3,22 @@
 uv run streamlit run src/eagleradar/app.py
 """
 
+import pandas as pd
+import psycopg
 import streamlit as st
 
+from eagleradar.db import connect
+from eagleradar.ui.data import load_posts
+from eagleradar.ui.filters import (
+    LOCAL,
+    TYPE_LABELS,
+    UNTYPED,
+    apply_filters,
+    current_filters,
+    filter_bar,
+    no_match,
+    time_range,
+)
 from eagleradar.ui.layout import USER_KEY, footer, header, setup_page
 
 # Bis der Login fertig ist: Demo-Personen wie im Mockup, eine pro Rolle
@@ -13,6 +27,51 @@ DEMO_USERS = {
     "analyse": {"name": "Mira Lehmann", "role": "analyse", "org": ""},
 }
 st.session_state.setdefault(USER_KEY, DEMO_USERS["einsatz"])
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def cached_posts() -> pd.DataFrame:
+    with connect(connect_timeout=5) as conn:
+        return load_posts(conn)
+
+
+def post_list(shown: pd.DataFrame) -> None:
+    """Die gefilterten Meldungen als Tabelle, bis die Karte (FA-02) sie zeigt."""
+    st.dataframe(
+        pd.DataFrame(
+            {
+                "Zeit": shown["created_at"].dt.tz_convert(LOCAL).dt.strftime("%d.%m. %H:%M"),
+                "Typ": shown["event_type"].fillna(UNTYPED).map(TYPE_LABELS),
+                "Quelle": shown["source"].str.capitalize(),
+                "Text": shown["text"],
+            }
+        ),
+        hide_index=True,
+    )
+
+
+def map_page() -> None:
+    try:
+        posts = cached_posts()
+    except psycopg.Error:
+        st.error("Die Datenbank ist nicht erreichbar. Starten mit: `docker compose up -d`")
+        return
+    if posts.empty:
+        st.info(
+            "Noch keine Meldungen. Beispieldaten laden mit: "
+            "`uv run python -m eagleradar.ingest.import_posts`"
+        )
+        return
+
+    filter_bar(posts)
+    shown = apply_filters(posts, current_filters(posts))
+    if shown.empty:
+        no_match(posts)
+    else:
+        st.caption(f"{len(shown)} von {len(posts)} Meldungen")
+        post_list(shown)  # FA-02 setzt hier die Karte ein, mit `shown` als Markern
+    time_range(posts)
+
 
 setup_page()
 header(active="karte")
@@ -27,5 +86,7 @@ if st.session_state[USER_KEY] is None:
         if st.button(":material/bar_chart: Als Analyst:in"):
             st.session_state[USER_KEY] = DEMO_USERS["analyse"]
             st.rerun()
+else:
+    map_page()
 
 footer()
