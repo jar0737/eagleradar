@@ -10,7 +10,6 @@ from eagleradar.nlp.regex_detector import (
 # Straßenerkennung
 
 
-# Prüft, ob verschiedene Straßennamen erkannt werden
 def test_detect_street_names():
     text = "Störung auf der Skalitzer Str. und in der Potsdamer Chaussee."
 
@@ -23,7 +22,6 @@ def test_detect_street_names():
 # Haltestellenerkennung
 
 
-# Prüft die Erkennung von Haltestellen mit verschiedenen Präfixen
 def test_detect_station_prefixes():
     text = "Störung am Bhf Südkreuz und Bahnhof Alexanderplatz."
 
@@ -33,7 +31,6 @@ def test_detect_station_prefixes():
     assert "Bahnhof Alexanderplatz" in results
 
 
-# Prüft die Erkennung von U-Bahn- und S-Bahn-Stationen
 def test_detect_public_transport_stations():
     text = "Störung bei U-Bahn Alexanderplatz und S-Bahn Südkreuz."
 
@@ -46,7 +43,6 @@ def test_detect_public_transport_stations():
 # Umwandlung in PlaceMention-Objekte
 
 
-# Prüft, ob die Regex-Erkennung PlaceMention-Objekte zurückgibt
 def test_find_regex_places_returns_place_mentions():
     text = "Störung am Bhf Südkreuz und auf der Skalitzer Str."
 
@@ -59,7 +55,6 @@ def test_find_regex_places_returns_place_mentions():
     assert any(place.text == "Skalitzer Str." for place in places)
 
 
-# Prüft, ob Kreuzungen nicht als eigene Ortsangaben erstellt werden
 def test_find_regex_places_does_not_create_intersection_place():
     text = "Störung an der Ecke Skalitzer Str. / Oranienstr."
 
@@ -70,10 +65,21 @@ def test_find_regex_places_does_not_create_intersection_place():
     assert any(place.text == "Oranienstr." for place in places)
 
 
+# Bezirke und Ortsteile
+
+
+def test_find_regex_places_detects_districts_and_district_parts():
+    text = "Störung in Kreuzberg und Friedrichshain."
+
+    places = find_regex_places(text)
+
+    assert any(place.text == "Kreuzberg" and place.type == "district_part" for place in places)
+    assert any(place.text == "Friedrichshain" and place.type == "district_part" for place in places)
+
+
 # Erkennung von Kreuzungsbeziehungen
 
 
-# Prüft die Erkennung einer Kreuzung mit einem Schrägstrich
 def test_detect_intersection_with_slash():
     text = "Störung an der Ecke Skalitzer Str. / Oranienstr."
 
@@ -90,7 +96,6 @@ def test_detect_intersection_with_slash():
     assert relation.connector == "/"
 
 
-# Prüft die Erkennung einer Kreuzung mit dem Wort "und"
 def test_detect_intersection_with_und():
     text = "Kreuzung Müllerstraße und Seestraße"
 
@@ -106,7 +111,6 @@ def test_detect_intersection_with_und():
     assert relation.connector == "und"
 
 
-# Prüft, ob die Textpositionen der Straßen korrekt übernommen werden
 def test_intersection_preserves_positions():
     text = "Störung an der Ecke Skalitzer Str. / Oranienstr."
 
@@ -119,10 +123,9 @@ def test_intersection_preserves_positions():
 
     assert text[relation.street1_start : relation.street1_end] == "Skalitzer Str."
     assert text[relation.street2_start : relation.street2_end] == "Oranienstr."
-    assert text[relation.start : relation.end] == ("Skalitzer Str. / Oranienstr.")
+    assert text[relation.start : relation.end] == "Skalitzer Str. / Oranienstr."
 
 
-# Prüft, ob "und" ohne Kreuzungskontext keine Beziehung erzeugt
 def test_no_intersection_without_context_and_und():
     text = "Ich kenne die Müllerstraße und die Seestraße."
 
@@ -132,7 +135,15 @@ def test_no_intersection_without_context_and_und():
     assert relations == []
 
 
-# Prüft, ob ohne erkannte Straßen keine Kreuzungsbeziehung entsteht
+def test_no_intersection_without_context_and_slash():
+    text = "Ich fahre über die Müllerstraße / Seestraße."
+
+    places = find_regex_places(text)
+    relations = find_regex_relations(text, places)
+
+    assert relations == []
+
+
 def test_no_intersection_for_unrelated_sentence():
     text = "An der Ecke war eine schöne Situation."
 
@@ -145,25 +156,23 @@ def test_no_intersection_for_unrelated_sentence():
 # Leere Eingaben und Quellenangaben
 
 
-# Prüft, ob bei leerem Text eine leere Liste zurückgegeben wird
 def test_find_regex_places_empty_text():
     assert find_regex_places("") == []
 
 
-# Prüft, ob die angegebene Quelle übernommen wird
-def test_find_regex_places_source():
+def test_find_regex_places_text_source():
     places = find_regex_places(
         "Störung am Bhf Südkreuz.",
-        source="voice_to_text",
+        text_source="voice_to_text",
     )
 
-    assert places[0].source == "voice_to_text"
+    assert places
+    assert places[0].text_source == "voice_to_text"
 
 
 # Überprüfung der Textpositionen
 
 
-# Prüft, ob die Position eines Treffers mit dem Originaltext übereinstimmt
 def test_find_regex_places_preserves_all_positions():
     text = "Störung am Bhf Südkreuz."
 
@@ -177,7 +186,6 @@ def test_find_regex_places_preserves_all_positions():
 # Vermeidung falscher Treffer
 
 
-# Prüft, ob normale Wörter fälschlicherweise als Straßennamen erkannt werden
 def test_street_pattern_does_not_match_normal_words():
     text = "Heute ist das Wetter schön und die Situation entspannt."
 
@@ -186,7 +194,6 @@ def test_street_pattern_does_not_match_normal_words():
     assert results == []
 
 
-# Prüft, ob normale Wörter fälschlicherweise als Haltestellen erkannt werden
 def test_station_pattern_does_not_match_normal_words():
     text = "Heute bin ich am arbeiten und danach gehe ich nach Hause."
 
@@ -195,7 +202,6 @@ def test_station_pattern_does_not_match_normal_words():
     assert results == []
 
 
-# Prüft, ob normale Wörter fälschlicherweise als ÖPNV-Stationen erkannt werden
 def test_public_transport_pattern_does_not_match_normal_words():
     text = "Heute ist alles super und ich gehe später einkaufen."
 

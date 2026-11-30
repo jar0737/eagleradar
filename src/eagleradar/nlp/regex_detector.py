@@ -1,164 +1,313 @@
 import re
 
-from eagleradar.nlp.place_mention import IntersectionRelation, PlaceMention
+from eagleradar.nlp.gazetteer import GAZETTEER
+from eagleradar.nlp.place_mention import (
+    IntersectionRelation,
+    PlaceMention,
+    PlaceSource,
+    PostSource,
+)
 
-# Mögliche Endungen von Straßennamen
-STREET_SUFFIXES = [
+# Nur eindeutige, explizite Straßensuffixe.
+STREET_SUFFIXES = (
     "straße",
     "strasse",
     "str.",
-    "str",
     "chaussee",
-    "weg",
-    "platz",
-    "ufer",
-    "ring",
-    "gasse",
     "damm",
     "allee",
-    "pfad",
-    "steig",
-    "promenade",
-    "bogen",
-    "zeile",
-    "korso",
-]
+    "ufer",
+    "ring",
+    "weg",
+    "platz",
+    "gasse",
+)
 
-# Erstellt ein Regex-Muster aus allen Straßennamen-Endungen
+STREET_STOPWORDS = {
+    "am",
+    "an",
+    "auf",
+    "bei",
+    "im",
+    "in",
+    "der",
+    "die",
+    "das",
+    "ecke",
+    "kreuzung",
+    "störung",
+    "meldung",
+    "richtung",
+}
+
 STREET_SUFFIX_PATTERN = (
-    r"(?:" + "|".join(re.escape(s) for s in sorted(STREET_SUFFIXES, key=len, reverse=True)) + r")"
+    r"(?i:"
+    + "|".join(re.escape(suffix) for suffix in sorted(STREET_SUFFIXES, key=len, reverse=True))
+    + r")"
 )
 
-# Beispiele:
-# Friedrichstraße
-# Leipziger Straße
-STREET_NAME_PATTERN = (
-    r"(?:"
-    r"[A-ZÄÖÜ][\wäöüß-]*" + STREET_SUFFIX_PATTERN + r"|"
-    r"[A-ZÄÖÜ][\wäöüß-]*\s+" + STREET_SUFFIX_PATTERN + r")"
+STREET_TOKEN = (
+    r"(?!(?i:"
+    + "|".join(re.escape(word) for word in sorted(STREET_STOPWORDS, key=len, reverse=True))
+    + r")\b)"
+    + r"[A-ZÄÖÜ][\wÄÖÜäöüß-]*"
 )
 
-# Erkennt Straßennamen unabhängig von Groß- und Kleinschreibung
+# Maximal zwei Bestandteile vor einem eindeutigen Straßensuffix.
 STREET_PATTERN = re.compile(
-    r"(?<!\w)" + STREET_NAME_PATTERN + r"(?!\w)",
-    re.IGNORECASE,
+    r"(?<!\w)"
+    + r"(?:"
+    + STREET_TOKEN
+    + r"\s+)?"
+    + STREET_TOKEN
+    + r"\s*"
+    + STREET_SUFFIX_PATTERN
+    + r"(?!\w)"
 )
 
+STATION_STOPWORDS = {
+    "und",
+    "oder",
+    "am",
+    "an",
+    "in",
+    "bei",
+    "auf",
+    "mit",
+    "von",
+    "zu",
+    "der",
+    "die",
+    "das",
+    "steht",
+    "stehen",
+    "geht",
+    "gehts",
+    "fährt",
+    "ist",
+    "sind",
+    "richtung",
+    "straße",
+    "strasse",
+    "weg",
+    "platz",
+    "bahnsteig",
+    "treppenhaus",
+}
 
-# Erkennt einzelne Bestandteile von Haltestellennamen
-# Häufige Wörter werden ausgeschlossen, damit sie nicht als Name erkannt werden
-STATION_NAME_TOKEN = (
-    r"(?!(?i:und|oder|am|an|in|bei|auf|mit|von|zu|der|die|das|"
-    r"steht|stehen|geht|gehts|fährt|ist|sind|richtung)\b)"
-    r"[A-ZÄÖÜ][\wÄÖÜäöüß-]*"
+STATION_TOKEN = (
+    r"(?!(?i:"
+    + "|".join(re.escape(word) for word in sorted(STATION_STOPWORDS, key=len, reverse=True))
+    + r")\b)"
+    + r"[A-ZÄÖÜ][\wÄÖÜäöüß-]*"
 )
 
-# Erkennt Haltestellennamen mit den Präfixen Bahnhof, Bhf oder Bf
+# Separater Name bleibt erhalten, damit bestehende Tests und Aufrufer
+# PUBLIC_TRANSPORT_PATTERN weiterhin importieren können.
 STATION_PREFIX_PATTERN = re.compile(
     r"(?i:\b(?:Bahnhof|Bhf\.?|Bf\.?))"
-    r"\s+" + STATION_NAME_TOKEN + r"(?:\s+" + STATION_NAME_TOKEN + r"){0,2}"
-    r"(?=$|[.,!?;:]|\s)"
+    + r"\s+"
+    + STATION_TOKEN
+    + r"(?:\s+"
+    + STATION_TOKEN
+    + r")?"
+    + r"(?=$|[.,!?;:]|\s)"
 )
 
-# Erkennt Haltestellennamen mit den Präfixen U-Bahn, S-Bahn, U-Bhf oder S-Bhf
 PUBLIC_TRANSPORT_PATTERN = re.compile(
-    r"(?i:\b(?:U-Bahn|S-Bahn|U-Bhf\.?|S-Bhf\.?))"
-    r"\s+" + STATION_NAME_TOKEN + r"(?:\s+" + STATION_NAME_TOKEN + r"){0,2}"
-    r"(?=$|[.,!?;:]|\s)"
+    r"(?i:\b(?:S\s*/\s*U|U-Bahn|S-Bahn|U-Bhf\.?|S-Bhf\.?|U|S))"
+    + r"\s+"
+    + STATION_TOKEN
+    + r"(?:\s+"
+    + STATION_TOKEN
+    + r")?"
+    + r"(?=$|[.,!?;:]|\s)"
 )
 
-# Erkennt mögliche Verbindungen zwischen zwei Straßennamen
-CONNECTOR_PATTERN = re.compile(
-    r"^\s*(?P<connector>und|/|&)\s*$",
-    re.IGNORECASE,
-)
+
+def _gazetteer_pattern(name: str) -> re.Pattern:
+    """Erstellt ein case-insensitives Muster mit flexiblen Leerzeichen."""
+    escaped = re.escape(name.strip())
+    escaped = re.sub(r"\\ ", r"\\s+", escaped)
+    return re.compile(r"(?<!\w)" + escaped + r"(?!\w)", re.IGNORECASE)
 
 
-def find_regex_places(text: str, source: str = "video_description") -> list[PlaceMention]:
-    """Erkennt Straßen- und Haltestellennamen mit Regex."""
+def _gazetteer_type(entry_type: str) -> str | None:
+    """Mappt Gazetteer-Typen auf unterstützte PlaceMention-Kategorien."""
+    if entry_type in {"district", "district_part", "station"}:
+        return entry_type
+    return None
 
-    # Leere Texte direkt überspringen
+
+def find_regex_places(
+    text: str,
+    post_source: PostSource = "synthetic",
+    text_source: PlaceSource = "post_text",
+    *,
+    source: PlaceSource | None = None,
+) -> list[PlaceMention]:
+    """
+    Erkennung bewusst begrenzt auf:
+    - exakte Gazetteer-Namen und Aliase,
+    - explizite ÖPNV-/Bahnhof-Präfixe,
+    - eindeutige Straßennamen mit bekanntem Suffix.
+
+    Allgemeine Orts-, Gebäude- und Kreuzungsbegriffe werden nicht per
+    Regex erkannt. `source` bleibt als rückwärtskompatibler Alias erhalten.
+    """
+    if source is not None:
+        text_source = source
+
     if not text or not text.strip():
         return []
 
-    places = []
+    places: list[PlaceMention] = []
 
-    # Erstellt einen PlaceMention-Eintrag für einen gefundenen Ort
-    def add_place(start, end, place_type):
+    def add_place(
+        start: int,
+        end: int,
+        place_type: str,
+        normalized_name: str | None = None,
+        confidence: float = 0.9,
+    ) -> None:
         mention_text = text[start:end]
-
+        canonical_name = normalized_name or mention_text.strip()
         places.append(
             PlaceMention(
                 text=mention_text,
-                normalized_name=mention_text,
+                normalized_name=canonical_name,
                 type=place_type,
                 start=start,
                 end=end,
                 detected_by=["regex"],
-                confidence=0.9,
-                source=source,
+                confidence=confidence,
+                post_source=post_source,
+                text_source=text_source,
             )
         )
 
-    # Sucht nach Straßennamen
+    # Exakte Namen und Aliase aus dem Gazetteer.
+    entries = sorted(
+        GAZETTEER,
+        key=lambda entry: len(entry.official_name),
+        reverse=True,
+    )
+    seen_patterns: set[tuple[str, str]] = set()
+
+    for entry in entries:
+        place_type = _gazetteer_type(entry.type)
+        if place_type is None:
+            continue
+
+        for candidate in [entry.official_name, *entry.aliases]:
+            key = (candidate.casefold(), place_type)
+            if key in seen_patterns:
+                continue
+            seen_patterns.add(key)
+
+            pattern = _gazetteer_pattern(candidate)
+            for match in pattern.finditer(text):
+                is_official = candidate.casefold() == entry.official_name.casefold()
+                add_place(
+                    match.start(),
+                    match.end(),
+                    place_type,
+                    normalized_name=entry.official_name,
+                    confidence=0.98 if is_official else 0.95,
+                )
+
+    # Nur explizite Stationspräfixe.
+    for pattern in (STATION_PREFIX_PATTERN, PUBLIC_TRANSPORT_PATTERN):
+        for match in pattern.finditer(text):
+            add_place(
+                match.start(),
+                match.end(),
+                "station",
+                confidence=0.88,
+            )
+
+    # Nur eindeutige Straßennamen.
     for match in STREET_PATTERN.finditer(text):
-        add_place(match.start(), match.end(), "street")
+        add_place(
+            match.start(),
+            match.end(),
+            "street",
+            confidence=0.88,
+        )
 
-    # Sucht nach Haltestellen mit Bahnhof-Präfix
-    for match in STATION_PREFIX_PATTERN.finditer(text):
-        add_place(match.start(), match.end(), "station")
-
-    # Sucht nach Haltestellen mit ÖPNV-Präfix
-    for match in PUBLIC_TRANSPORT_PATTERN.finditer(text):
-        add_place(match.start(), match.end(), "station")
-
-    # Doppelte Treffer anhand ihrer Textposition entfernen
-    unique_places = {}
-
-    for place in places:
-        key = (place.start, place.end)
-
-        if key not in unique_places:
-            unique_places[key] = place
-
-    # Gibt die Treffer nach ihrer Position im Text sortiert zurück
-    return sorted(
-        unique_places.values(),
-        key=lambda place: (place.start, place.end),
+    # Überlappungen auflösen: längere Gazetteer-Treffer bevorzugen.
+    priority = {"district_part": 0, "district": 1, "station": 2, "street": 3}
+    places.sort(
+        key=lambda place: (
+            place.start,
+            -(place.end - place.start),
+            priority.get(place.type, 9),
+        )
     )
 
+    filtered_places: list[PlaceMention] = []
+    for place in places:
+        overlapping = [
+            existing
+            for existing in filtered_places
+            if place.start < existing.end and existing.start < place.end
+        ]
 
-def find_regex_relations(text: str, places: list[PlaceMention]) -> list[IntersectionRelation]:
-    """Erkennt Beziehungen zwischen zwei Straßen an Kreuzungen."""
+        if not overlapping:
+            filtered_places.append(place)
+            continue
 
-    # Ohne Text oder erkannte Orte gibt es keine Beziehungen
+        contains_all = all(
+            place.start <= existing.start and place.end >= existing.end for existing in overlapping
+        )
+        if contains_all and place.type in {"district", "district_part", "station"}:
+            filtered_places = [
+                existing for existing in filtered_places if existing not in overlapping
+            ]
+            filtered_places.append(place)
+
+    return sorted(filtered_places, key=lambda place: (place.start, place.end))
+
+
+def find_regex_relations(
+    text: str,
+    places: list[PlaceMention],
+) -> list[IntersectionRelation]:
+    """Erkennt Kreuzungsbeziehungen zwischen zwei Straßen."""
+
     if not text or not places:
         return []
 
-    # Wählt nur Straßen aus und sortiert sie nach ihrer Textposition
+    # Stationen mit eindeutigem Straßensuffix dürfen im
+    # Kreuzungskontext ebenfalls als Straßenkandidaten gelten.
     streets = sorted(
-        [place for place in places if place.type == "street"],
+        [
+            place
+            for place in places
+            if place.type == "street"
+            or (place.type == "station" and STREET_PATTERN.fullmatch(place.text) is not None)
+        ],
         key=lambda place: (place.start, place.end),
     )
 
-    relations = []
+    relations: list[IntersectionRelation] = []
 
-    # Untersucht jeweils zwei aufeinanderfolgende Straßen
     for first, second in zip(streets, streets[1:], strict=False):
-        # Überspringt sich überschneidende Treffer
         if first.end > second.start:
             continue
 
-        # Text zwischen den beiden Straßennamen
         between = text[first.end : second.start]
-        connector_match = CONNECTOR_PATTERN.fullmatch(between)
 
-        # Ohne passenden Verbindungsausdruck wird keine Beziehung erstellt
+        connector_match = re.fullmatch(
+            r"\s*(?P<connector>und|/|&)\s*",
+            between,
+            re.IGNORECASE,
+        )
+
         if connector_match is None:
             continue
 
-        # Prüft den Text vor dem ersten Straßennamen auf Kreuzungshinweise
-        context_before = text[max(0, first.start - 25) : first.start]
+        context_before = text[max(0, first.start - 40) : first.start]
 
         has_intersection_context = re.search(
             r"\b(?:Ecke|Kreuzung|an\s+der)\s*$",
@@ -166,27 +315,24 @@ def find_regex_relations(text: str, places: list[PlaceMention]) -> list[Intersec
             re.IGNORECASE,
         )
 
-        connector = connector_match.group("connector").casefold()
-
-        # "und" allein ist kein ausreichender Hinweis auf eine Kreuzung
-        # "/" und "&" gelten als explizite Verknüpfung
-        if not has_intersection_context and connector == "und":
+        if has_intersection_context is None:
             continue
 
-        # Erstellt eine Beziehung zwischen den beiden Straßen
         relations.append(
             IntersectionRelation(
-                street1=first.normalized_name,
-                street2=second.normalized_name,
+                street1=first.text,
+                street2=second.text,
                 street1_start=first.start,
                 street1_end=first.end,
                 street2_start=second.start,
                 street2_end=second.end,
-                connector=connector,
+                connector=connector_match.group("connector").casefold(),
                 start=first.start,
                 end=second.end,
                 detected_by=["regex"],
-                confidence=(0.9 if has_intersection_context else 0.8),
+                confidence=0.88,
+                post_source=first.post_source,
+                text_source=first.text_source,
             )
         )
 
