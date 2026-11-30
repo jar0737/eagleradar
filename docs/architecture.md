@@ -20,6 +20,7 @@ The current implementation is still in progress. Not all pipeline components are
 | `geo/` | Convert place names into coordinates | Place names | Coordinates |
 | `clustering/` | Group similar posts and detect duplicates | Post records | Cluster IDs |
 | `db.py` | Database access | Post records | Stored records |
+| `pipeline.py` | Find places in all posts, save them, geocode: `python -m eagleradar.pipeline` | `posts` | `place_mentions` with coordinates |
 | `app.py` | Streamlit user interface | Processed data | Dashboard |
 | `scripts/evaluate.py` | Evaluate predictions | Labelled data and predictions | Evaluation metrics |
 
