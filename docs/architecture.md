@@ -50,10 +50,10 @@ The map page loads all posts once (`ui/data.py`, cached 60 s) and filters them i
 change shows at once (NFA-02: under 1 s, tested with 20,000 posts).
 
 ```python
-filter_bar(posts)                                   # type chips, source popover, reset
+filter_bar(posts)  # type chips, source popover, reset
 shown = apply_filters(posts, current_filters(posts))
 # FA-02: draw `shown` as markers here
-time_range(posts)                                   # time slider under the map, 15-minute steps
+time_range(posts)  # time slider under the map, 15-minute steps
 ```
 
 - All filters combine (AND). A type or source that is switched off hides its posts; switched
