@@ -14,14 +14,16 @@ def test_place_mention_creation():
         end=34,
         detected_by=["regex"],
         confidence=0.95,
-        source="video_description",
+        post_source="synthetic",
+        text_source="video_description",
     )
 
     # Prüft, ob die übergebenen Werte korrekt gespeichert wurden
     assert place.text == "Skalitzer Str."
     assert place.normalized_name == "Skalitzer Straße"
     assert place.type == "street"
-    assert place.source == "video_description"
+    assert place.post_source == "synthetic"
+    assert place.text_source == "video_description"
 
 
 # Prüft, ob ein ungültiger Konfidenzwert abgelehnt wird
@@ -35,7 +37,8 @@ def test_invalid_confidence():
             end=9,
             detected_by=["regex"],
             confidence=1.5,
-            source="voice_to_text",
+            post_source="synthetic",
+            text_source="voice_to_text",
         )
 
 
@@ -50,11 +53,12 @@ def test_invalid_positions():
             end=5,
             detected_by=["regex"],
             confidence=0.9,
-            source="hashtag_names",
+            post_source="synthetic",
+            text_source="hasthag_names",
         )
 
 
-# Prüft, ob eine nicht erlaubte Quelle abgelehnt wird
+# Prüft, ob eine nicht erlaubte Textquelle abgelehnt wird
 def test_invalid_source():
     with pytest.raises(ValidationError):
         PlaceMention(
@@ -65,5 +69,6 @@ def test_invalid_source():
             end=9,
             detected_by=["regex"],
             confidence=0.9,
-            source="unknown",
+            post_source="synthetic",
+            text_source="unknown",
         )

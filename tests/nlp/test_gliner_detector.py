@@ -82,7 +82,7 @@ def test_find_gliner_places_uses_source():
     with patch("eagleradar.nlp.gliner_detector.load_model") as mock_load:
         mock_load.return_value.predict_entities.return_value = fake_entities
 
-        results = find_gliner_places(text, source="ocr")
+        results = find_gliner_places(text, text_source="ocr")
 
     # Prüft, ob "ocr" als Quelle gespeichert wurde
-    assert results[0].source == "ocr"
+    assert results[0].text_source == "ocr"
