@@ -28,6 +28,10 @@ CREATE INDEX IF NOT EXISTS posts_created_at_idx ON posts (created_at);
 CREATE INDEX IF NOT EXISTS posts_event_type_idx ON posts (event_type);
 CREATE INDEX IF NOT EXISTS posts_cluster_id_idx ON posts (cluster_id);
 
+-- Text or image post: decides the marker shape on the map (FA-08). Set by the import (FA-01).
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS media_type TEXT NOT NULL DEFAULT 'text'
+    CHECK (media_type IN ('text', 'bild'));
+
 -- Images attached to a post (files live in data/raw/, only the path is stored).
 CREATE TABLE IF NOT EXISTS post_images (
     id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

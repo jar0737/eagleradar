@@ -20,7 +20,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DEFAULT_URL = "postgresql://eagleradar:eagleradar@localhost:5432/eagleradar"
+# 127.0.0.1, not localhost: on Windows localhost tries IPv6 first, and Docker only listens
+# on IPv4 (compose.yaml), so the connection can hang.
+DEFAULT_URL = "postgresql://eagleradar:eagleradar@127.0.0.1:5432/eagleradar"
 
 
 def database_url() -> str:
