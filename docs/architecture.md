@@ -25,19 +25,24 @@ The current implementation is still in progress. Not all pipeline components are
 
 ### `geo/`: Geocoding
 
-1. `scripts/build_gazetteer.py` builds `data/sample/gazetteer.csv` from the downloads listed in `data-and-privacy.md`. This is needed only for updates.
+1. `scripts/build_gazetteer.py` builds `data/sample/gazetteer.csv` (about 15,000 places) from the
+   downloads listed in [data-and-privacy.md](data-and-privacy.md#geodata). Needed only for updates.
 2. `python -m eagleradar.geo.gazetteer` loads the list into the table `places`.
-3. `python -m eagleradar.geo.geocoder` geocodes mentions without coordinates.
+3. `python -m eagleradar.geo.geocoder` geocodes all mentions that have no coordinates yet.
+   In code: `geocode_mentions(conn)`, or `Geocoder(places).geocode(name, hints)` for one name.
 
-The function `geocode_mentions(conn)` can be used for geocoding all mentions.
+| Result (`geocode_status`) | Meaning | Coordinates |
+|---|---|---|
+| `found` | one place fits | yes, `geocoded_by = 'gazetteer'` |
+| `ambiguous` | several places fit ("Hauptstraße"), `Result.candidates` lists them | no |
+| `unknown` | not in the list | no |
 
-| Result | Meaning |
-|---|---|
-| `found` | One place fits; coordinates are available |
-| `ambiguous` | Several places fit; no coordinates are assigned |
-| `unknown` | The place is not in the gazetteer |
-
-Names are normalised before comparison. Ambiguous locations are not assigned coordinates to avoid incorrect map markers.
+- Names are compared with `normalize()` ("Tiergartenstr." = "Tiergartenstraße"). Inflected forms
+  ("Argentinischen Allee") and house numbers are handled. **`nlp/` should use the same function.**
+- A street that runs through several localities is one place (`places.part`);
+  its coordinates are in the longest section.
+- A locality or district mentioned in the same post decides between several places.
+- The view `posts_without_place` lists all posts that cannot be shown on the map, with the reason.
 
 ## Data Model
 
@@ -52,10 +57,8 @@ Fields:
 - `url`: Optional original post URL
 - `image_paths`: Optional list of image file paths
 
-The labelled test set additionally contains:
-- `place_mentions`: Expected locations
-- `event_type`: Expected event category
-- `cluster_id`: Expected cluster identifier
+The labelled test set (`tests/fixtures/labelled_test_set.jsonl`) additionally has `media_type`
+and the correct answers under `expected`; see [evaluation.md](evaluation.md#test-data).
 
 ## Design Decisions
 
@@ -65,13 +68,13 @@ The labelled test set additionally contains:
 | JSONL for input data | CSV, database import | Suitable for structured post records |
 | Synthetic test data | Real social media posts | Protect privacy |
 | Modular architecture | Single large application | Easier testing and maintenance |
-| Local gazetteer for geocoding | Nominatim only | Supports offline geocoding |
+| Local gazetteer for geocoding | Nominatim only | works offline (FA-06), no request limit |
+| Ambiguous names get no coordinates | prefer Steglitz-Zehlendorf | a wrong marker could send help to the wrong place |
 
 ## Known Limitations
 
 - The full processing pipeline is not yet implemented.
 - NLP and computer vision components are still in progress.
-- Geocoding and clustering require further implementation and testing.
-- Evaluation currently requires a separate predictions JSONL file.
-- The labelled test set contains only 12 synthetic posts.
-- Evaluation results from copied labels are self-test results, not real pipeline performance.
+- Clustering is not implemented yet.
+- Evaluation needs a predictions JSONL file; no script writes one from the pipeline yet.
+- The labelled test set is synthetic (84 posts); results on real posts may be lower.
