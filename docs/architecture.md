@@ -45,6 +45,23 @@ The current implementation is still in progress. Not all pipeline components are
 - A locality or district mentioned in the same post decides between several places.
 - The view `posts_without_place` lists all posts that cannot be shown on the map, with the reason.
 
+### `ui/filters.py`: filters (FA-07)
+
+The map page loads all posts once (`ui/data.py`, cached 60 s) and filters them in memory, so a
+change shows at once (NFA-02: under 1 s, tested with 20,000 posts).
+
+```python
+filter_bar(posts)  # type chips, source popover, reset
+shown = apply_filters(posts, current_filters(posts))
+# FA-02: draw `shown` as markers here
+time_range(posts)  # time slider under the map, 15-minute steps
+```
+
+- All filters combine (AND). A type or source that is switched off hides its posts; switched
+  off completely, nothing is shown and `no_match()` offers the reset.
+- Posts without an event type (FA-05 not run yet) have their own chip, "Ohne Typ".
+- The number on each chip counts the posts it would show under the other filters.
+
 ## Data Model
 
 Input posts use JSONL format with one JSON object per line.
