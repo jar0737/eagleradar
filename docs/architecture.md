@@ -56,6 +56,12 @@ Fields:
 - `author`: Optional pseudonymised author
 - `url`: Optional original post URL
 - `image_paths`: Optional list of image file paths
+- `media_type`: Optional, `text` or `bild` (marker shape, FA-08); `bild` when there are images
+
+Import: `uv run python -m eagleradar.ingest.import_posts [file]` (default `data/sample/posts.jsonl`).
+A broken line is skipped and reported with its line number; a post already in the database
+(same `source` and `id`) is not imported twice. `author` is stored only as a pseudonym
+(HMAC-SHA256 with `PSEUDONYM_SALT` from `.env`).
 
 The labelled test set (`tests/fixtures/labelled_test_set.jsonl`) additionally has `media_type`
 and the correct answers under `expected`; see [evaluation.md](evaluation.md#test-data).
