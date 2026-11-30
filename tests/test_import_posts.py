@@ -5,13 +5,10 @@ everything they write.
 """
 
 import json
-import os
 from pathlib import Path
 
-import psycopg
 import pytest
 
-from eagleradar.db import connect
 from eagleradar.ingest.import_posts import (
     DATA_FILE,
     Skipped,
@@ -24,7 +21,6 @@ from eagleradar.ingest.import_posts import (
 
 ROOT = Path(__file__).resolve().parents[1]
 TEST_SET = ROOT / "tests" / "fixtures" / "labelled_test_set.jsonl"
-REQUIRE_DB = os.getenv("EAGLERADAR_REQUIRE_DB") == "1"
 
 GOOD = {
     "id": "p1",
@@ -102,24 +98,6 @@ def test_sample_file_holds_the_labelled_posts():
     labelled = [json.loads(row) for row in TEST_SET.read_text(encoding="utf-8").splitlines()]
     posts, _ = read_posts(DATA_FILE)
     assert [(p["id"], p["text"]) for p in posts] == [(r["id"], r["text"]) for r in labelled]
-
-
-@pytest.fixture(scope="module")
-def conn():
-    try:
-        conn = connect(connect_timeout=5)
-    except psycopg.OperationalError as exc:
-        if REQUIRE_DB:
-            pytest.fail(f"database required (EAGLERADAR_REQUIRE_DB=1) but not reachable: {exc}")
-        pytest.skip("database not running (docker compose up -d)")
-    yield conn
-    conn.close()
-
-
-@pytest.fixture
-def tx(conn):
-    yield conn
-    conn.rollback()
 
 
 def test_import_stores_posts_once(tx, tmp_path):

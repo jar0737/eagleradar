@@ -5,36 +5,14 @@ In CI, EAGLERADAR_REQUIRE_DB=1 is set, so a missing database fails the build ins
 Nothing is left behind: every test rolls back its changes.
 """
 
-import os
-
 import psycopg
 import pytest
 
-from eagleradar.db import check, connect
+from eagleradar.db import check
 from eagleradar.geo.gazetteer import Place, load, read_db
 from eagleradar.geo.geocoder import geocode_mentions
 
-REQUIRE_DB = os.getenv("EAGLERADAR_REQUIRE_DB") == "1"
 PROJECT_TABLES = {"posts", "post_images", "place_mentions", "geocode_cache", "places"}
-
-
-@pytest.fixture(scope="module")
-def conn():
-    try:
-        conn = connect(connect_timeout=5)
-    except psycopg.OperationalError as exc:
-        if REQUIRE_DB:
-            pytest.fail(f"database required (EAGLERADAR_REQUIRE_DB=1) but not reachable: {exc}")
-        pytest.skip("database not running (docker compose up -d)")
-    yield conn
-    conn.close()
-
-
-@pytest.fixture
-def tx(conn):
-    """The connection, with everything a test writes rolled back afterwards."""
-    yield conn
-    conn.rollback()
 
 
 def test_database_has_postgis(conn):
