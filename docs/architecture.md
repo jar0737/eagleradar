@@ -61,6 +61,9 @@ time_range(posts)  # time slider under the map, 15-minute steps
   off completely, nothing is shown and `no_match()` offers the reset.
 - Posts without an event type (FA-05 not run yet) have their own chip, "Ohne Typ".
 - The number on each chip counts the posts it would show under the other filters.
+- FA-12: posts without a point (`posts_without_place`, with the reason) are listed below the
+  map (`ui/unplaced.py`). Map and list come from the same filtered posts, so together they
+  always show every post.
 
 ## Data Model
 

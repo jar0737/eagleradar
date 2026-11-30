@@ -20,6 +20,7 @@ from eagleradar.ui.filters import (
     time_range,
 )
 from eagleradar.ui.layout import USER_KEY, footer, header, setup_page
+from eagleradar.ui.unplaced import split_by_place, unplaced_list
 
 # Bis der Login fertig ist: Demo-Personen wie im Mockup, eine pro Rolle
 DEMO_USERS = {
@@ -36,7 +37,7 @@ def cached_posts() -> pd.DataFrame:
 
 
 def post_list(shown: pd.DataFrame) -> None:
-    """Die gefilterten Meldungen als Tabelle, bis die Karte (FA-02) sie zeigt."""
+    """Die Meldungen mit Ort als Tabelle, bis die Karte (FA-02) sie zeigt."""
     st.dataframe(
         pd.DataFrame(
             {
@@ -65,12 +66,18 @@ def map_page() -> None:
 
     filter_bar(posts)
     shown = apply_filters(posts, current_filters(posts))
+    placed, unplaced = split_by_place(shown)
     if shown.empty:
         no_match(posts)
     else:
-        st.caption(f"{len(shown)} von {len(posts)} Meldungen")
-        post_list(shown)  # FA-02 setzt hier die Karte ein, mit `shown` als Markern
+        st.caption(
+            f"{len(shown)} von {len(posts)} Meldungen: "
+            f"{len(placed)} auf der Karte, {len(unplaced)} ohne Ort"
+        )
+        post_list(placed)  # FA-02 setzt hier die Karte ein, mit `placed` als Markern
     time_range(posts)
+    if not shown.empty:
+        unplaced_list(unplaced)
 
 
 setup_page()
