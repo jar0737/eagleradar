@@ -1,55 +1,85 @@
+# Evaluation
 
-# Evaluation Report
+How well does the pipeline find places, event types, reposts and groups? Measured against a
+labelled test set, with the targets from the GitHub issues.
 
-## 1. Test Data
+## Test data
 
-- Dataset: Synthetic labelled test set
-- Number of posts: 12
-- Format: JSONL
-- Labels: place_mentions, event_type, cluster_id
-- Data source: Artificially created examples
-- Real social media data: Not included
+`tests/fixtures/labelled_test_set.jsonl`: **84 synthetic posts**, no real social media data.
 
-The test set covers the following tasks:
-- Part 3: Location detection
-- Part 4: Event type classification
-- Part 7: Clustering and duplicate detection
+| Posts | Origin |
+|---|---|
+| `test01`–`test12` | written for the evaluation |
+| `mock01`–`mock72` | the posts of the clickable mockup (`mockup/EagleRadar_v9.html`, same numbers) |
 
-## 2. Evaluation Method
+All are about the power outage in south-west Berlin on 3 January 2026. They were labelled by hand.
+The set contains the hard cases the issues name: abbreviations ("Bhf Südkreuz", "S Sundgauer Str."),
+inflected names ("Argentinischen Allee"), streets that exist several times in Berlin
+("Hauptstraße", "Drakestraße"), posts without a place, reposts and a place only on a photo.
 
-The evaluation script is located at `scripts/evaluate.py`.
+One JSON object per line:
 
-It calculates:
-- Location precision
-- Location recall
-- Event type accuracy
+```json
+{"id": "mock04", "text": "Ampeln am Teltower Damm aus, Kreuzung Berliner Straße total chaotisch.",
+ "timestamp": "2026-01-03T07:52:00+01:00", "source": "bluesky", "author": "Nutzer_caed",
+ "media_type": "text",
+ "expected": {"place_mentions": ["Teltower Damm", "Berliner Straße"],
+              "location": {"mention": "Teltower Damm", "place": "Teltower Damm",
+                           "locality": "Zehlendorf", "found_in": "text"},
+              "event_type": "verkehr", "cluster_id": "mock-g1", "duplicate_of": null}}
+```
 
-Predictions are provided as a separate JSONL file.
+| Field in `expected` | Meaning |
+|---|---|
+| `place_mentions` | every place name in the text, as written |
+| `location` | where the marker belongs: the mention, the place as named in `data/sample/gazetteer.csv`, its Ortsteil, and whether it is in the `text` or only on the `image`. `null` = no place |
+| `image_text` | text on the photo (FA-09); the images themselves are still missing |
+| `event_type` | one of `EVENT_TYPES` in `src/eagleradar/ui/style.py` |
+| `cluster_id` | posts about the same incident share it (FA-11) |
+| `duplicate_of` | id of the original, for reposts (FA-10) |
+| `note` | why the post is a hard case (optional) |
 
-## 3. Test Results
+`tests/test_labelled_test_set.py` checks the labels: every mention is written in the text, every
+place exists in the gazetteer, every event type is in the list, a repost has the same `cluster_id`
+as its original.
 
-A self-test was performed by using the expected labels as predictions.
+Do not tune rules on this set: then the numbers are too optimistic. Add new posts as a separate
+block and label them **before** looking at the pipeline output.
 
-| Metric | Self-test result |
-|---|---:|
-| Location precision | 100% |
-| Location recall | 100% |
-| Event type accuracy | 100% |
+## Running it
 
-**Important:** These results only verify that the evaluation script works correctly with matching labels. They do not represent the actual performance of the EagleRadar pipeline.
+```bash
+uv run python scripts/evaluate.py --predictions predictions.jsonl
+uv run python scripts/evaluate.py --predictions predictions.jsonl --check   # exit 1 below target
+```
 
-## 4. Limitations
+`predictions.jsonl`: one line per post, in any order; a missing post or key counts as "nothing found".
 
-- Only 12 synthetic posts are available.
-- The full processing pipeline is not yet implemented.
-- No real model predictions have been evaluated.
-- Clustering metrics are not yet implemented.
-- The test set should be expanded to 30–50 synthetic posts.
+```json
+{"id": "mock04", "place_mentions": ["Teltower Damm"], "event_type": "verkehr", "cluster_id": "c1", "duplicate_of": null}
+```
 
-## 5. Next Steps
+A place name counts as found when it matches a mention or the gazetteer name of the location;
+both are compared with `normalize()` from `geo/gazetteer.py` ("Str." = "Straße").
 
-- Implement the missing pipeline components.
-- Add clustering evaluation metrics.
-- Generate predictions using the actual pipeline.
-- Evaluate the predictions against the labelled test set.
-- Expand the dataset and review the labels with the team.
+## Metrics
+
+| Metric | Issue | Target | Meaning |
+|---|---|---|---|
+| Place recognition | FA-04 | 80 % | of the posts with a place in the text, how many have that place among the found names |
+| Posts without place left empty | FA-04 | | of the posts without a place name, how many get none |
+| Mention precision / recall | FA-04 | | over all place names |
+| Event type accuracy | FA-05 | 80 % | predicted type equals the label |
+| Exactly one known type | FA-05 | | every post gets one type from `EVENT_TYPES` |
+| Repost precision / recall | FA-10 | | `duplicate_of` points to the right original |
+| Group precision / recall | FA-11 | | over pairs of posts: same group in labels and prediction |
+
+## Results
+
+| Date | Configuration | Place recognition | Without place left empty | Mention P / R | Event accuracy |
+|---|---|---|---|---|---|
+| 2026-11-30 | `nlp/` regex detector + its gazetteer, without GLiNER | 54.8 % | 90.9 % | 83.6 % / 53.5 % | – |
+
+## Error analysis
+
+<!-- Which posts fail, and why? -->
