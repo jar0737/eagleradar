@@ -33,6 +33,9 @@ COLUMNS = [
 ]
 VARIANT_SEPARATOR = "|"
 
+CROSSINGS_CSV = DEFAULT_CSV.with_name("intersections.csv")
+CROSSING_COLUMNS = ["street_a", "street_b", "locality", "district", "lat", "lon"]
+
 _UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue"})
 _STATION_PREFIXES = ("u", "s", "s u", "u s", "bahnhof", "u bahnhof", "s bahnhof")
 
@@ -49,6 +52,18 @@ class Place:
     variants: tuple[str, ...] = ()  # already normalized
     part: int = 0  # rows with the same name and part are one continuous street
     length_m: int = 0  # length of the street in this locality
+
+
+@dataclass(frozen=True)
+class Crossing:
+    """Where two named streets meet. street_a < street_b."""
+
+    street_a: str
+    street_b: str
+    lat: float
+    lon: float
+    locality: str | None = None
+    district: str | None = None
 
 
 def normalize(name: str) -> str:
@@ -125,6 +140,33 @@ def write_csv(places: list[Place], path: Path) -> None:
             )
 
 
+def read_crossings(path: Path = CROSSINGS_CSV) -> list[Crossing]:
+    with path.open(encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        if reader.fieldnames != CROSSING_COLUMNS:
+            raise ValueError(f"{path.name}: expected columns {CROSSING_COLUMNS}")
+        return [
+            Crossing(
+                row["street_a"],
+                row["street_b"],
+                float(row["lat"]),
+                float(row["lon"]),
+                row["locality"] or None,
+                row["district"] or None,
+            )
+            for row in reader
+        ]
+
+
+def write_crossings(crossings: list[Crossing], path: Path) -> None:
+    with path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file, lineterminator="\n")
+        writer.writerow(CROSSING_COLUMNS)
+        for c in sorted(crossings, key=lambda c: (c.street_a, c.street_b, c.lat, c.lon)):
+            place = [c.locality or "", c.district or ""]
+            writer.writerow([c.street_a, c.street_b, *place, f"{c.lat:.5f}", f"{c.lon:.5f}"])
+
+
 def load(conn: psycopg.Connection, places: list[Place]) -> int:
     """Replace the content of the `places` table. The caller commits."""
     rows = [
@@ -145,6 +187,26 @@ def load(conn: psycopg.Connection, places: list[Place]) -> int:
     return len(rows)
 
 
+def load_crossings(conn: psycopg.Connection, crossings: list[Crossing]) -> int:
+    """Replace the content of the `intersections` table. The caller commits."""
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM intersections")
+        cur.executemany(
+            "INSERT INTO intersections (street_a, street_b, locality, district, geom)"
+            " VALUES (%s, %s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326))",
+            [(c.street_a, c.street_b, c.locality, c.district, c.lon, c.lat) for c in crossings],
+        )
+    return len(crossings)
+
+
+def read_crossings_db(conn: psycopg.Connection) -> list[Crossing]:
+    rows = conn.execute(
+        "SELECT street_a, street_b, ST_Y(geom), ST_X(geom), locality, district"
+        " FROM intersections ORDER BY id"
+    )
+    return [Crossing(*row) for row in rows]
+
+
 def read_db(conn: psycopg.Connection) -> list[Place]:
     """Read the place list from the `places` table."""
     rows = conn.execute(
@@ -163,11 +225,12 @@ def main() -> None:
     try:
         with connect(connect_timeout=5) as conn:
             count = load(conn, places)
+            crossings = load_crossings(conn, read_crossings())
     except psycopg.errors.UndefinedTable:
-        raise SystemExit("Table `places` is missing. Run db/schema.sql first.") from None
+        raise SystemExit("A table is missing. Run db/schema.sql first.") from None
     except psycopg.OperationalError as exc:
         raise SystemExit(f"Cannot reach the database (docker compose up -d): {exc}") from exc
-    print(f"{count} places loaded")
+    print(f"{count} places and {crossings} crossings loaded")
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ from math import cos, hypot, radians
 
 import psycopg
 
-from eagleradar.geo.gazetteer import Place, normalize, read_db
+from eagleradar.geo.gazetteer import Crossing, Place, normalize, read_crossings_db, read_db
 
 AREAS = ("locality", "district")  # most precise first
 # Which place represents several that are at the same spot, e.g. a station and its street.
@@ -25,6 +25,7 @@ PRIORITY = {"landmark": 0, "station": 1, "street": 2}
 # A station can be far from the middle of the street it is named after (up to 1.1 km in Berlin).
 SAME_SPOT_M = 1500
 MAX_INFLECTED_WORDS = 3  # limits the number of spellings tried for a long text
+CROSSING = " / "  # mention text of a crossing, e.g. 'Teltower Damm / Berliner Straße'
 
 
 @dataclass(frozen=True)
@@ -35,11 +36,14 @@ class Result:
 
 
 class Geocoder:
-    def __init__(self, places: Iterable[Place]):
+    def __init__(self, places: Iterable[Place], crossings: Iterable[Crossing] = ()):
         self._index: dict[str, list[Place]] = defaultdict(list)
         for place in places:
             for key in {normalize(place.name), *place.variants}:
                 self._index[key].append(place)
+        self._crossings: dict[tuple[str, str], list[Crossing]] = defaultdict(list)
+        for crossing in crossings:
+            self._crossings[_pair(crossing.street_a, crossing.street_b)].append(crossing)
 
     def geocode(self, name: str, hints: Iterable[str] = ()) -> Result:
         """Find a place. `hints` are other place names from the same post.
@@ -47,6 +51,9 @@ class Geocoder:
         If a name fits several places and no hint decides, nothing is guessed: a wrong marker
         could send help to the wrong part of the city.
         """
+        if CROSSING in name:
+            first, second = name.split(CROSSING, 1)
+            return self.geocode_crossing(first, second, hints)
         matches = self._lookup(name)
         if not matches:
             return Result("unknown")
@@ -59,6 +66,31 @@ class Geocoder:
         if len(spots) == 1:
             return Result("found", _representative(spots[0]))
         return Result("ambiguous", candidates=tuple(_representative(spot) for spot in spots))
+
+    def crossings(self, first: str, second: str) -> list[Crossing]:
+        """Every spot where two streets, as written in a post, meet."""
+        streets = [{p.name for p in self._lookup(n) if p.kind == "street"} for n in (first, second)]
+        return [
+            c for a in streets[0] for b in streets[1] for c in self._crossings.get(_pair(a, b), [])
+        ]
+
+    def geocode_crossing(self, first: str, second: str, hints: Iterable[str] = ()) -> Result:
+        found = self.crossings(first, second)
+        if not found:
+            return Result("unknown")
+        # Two streets can meet more than once: an Ortsteil from the post decides
+        areas = [p for hint in hints for p in self._lookup(hint) if p.kind in AREAS]
+        for kind in AREAS:
+            kept = [
+                c for c in found if getattr(c, kind) in {p.name for p in areas if p.kind == kind}
+            ]
+            if kept:
+                found = kept
+                break
+        spots = tuple(_crossing_place(c) for c in found)
+        return (
+            Result("found", spots[0]) if len(spots) == 1 else Result("ambiguous", candidates=spots)
+        )
 
     def _lookup(self, name: str) -> list[Place]:
         for key in _spellings(normalize(name)):
@@ -75,6 +107,15 @@ class Geocoder:
             if kept:
                 return kept
         return matches
+
+
+def _pair(a: str, b: str) -> tuple[str, str]:
+    return tuple(sorted((normalize(a), normalize(b))))
+
+
+def _crossing_place(c: Crossing) -> Place:
+    name = f"{c.street_a}{CROSSING}{c.street_b}"
+    return Place(name, "intersection", c.lat, c.lon, "osm", c.locality, c.district)
 
 
 def _spellings(norm: str) -> Iterator[str]:
@@ -125,13 +166,13 @@ def _representative(places: list[Place]) -> Place:
     return min(places, key=lambda p: (PRIORITY[p.kind], -p.length_m))
 
 
-def geocode_mentions(conn: psycopg.Connection) -> Counter:
+def geocode_mentions(conn: psycopg.Connection, geocoder: Geocoder | None = None) -> Counter:
     """Geocode all mentions without coordinates and store the result. The caller commits.
 
     Coordinates that exist already (set by hand, Nominatim, ...) are never changed. Running it
     again after an update of the gazetteer retries the ambiguous and unknown names.
     """
-    geocoder = Geocoder(read_db(conn))
+    geocoder = geocoder or Geocoder(read_db(conn), read_crossings_db(conn))
     rows = conn.execute(
         "SELECT m.id, m.mention_text,"
         " ARRAY(SELECT o.mention_text FROM place_mentions o"
@@ -144,10 +185,11 @@ def geocode_mentions(conn: psycopg.Connection) -> Counter:
             result = geocoder.geocode(text, hints=others)
             counts[result.status] += 1
             if result.place:
+                by = "intersection" if result.place.kind == "intersection" else "gazetteer"
                 cur.execute(
-                    "UPDATE place_mentions SET geocode_status = 'found', geocoded_by = 'gazetteer',"
+                    "UPDATE place_mentions SET geocode_status = 'found', geocoded_by = %s,"
                     " geom = ST_SetSRID(ST_MakePoint(%s, %s), 4326) WHERE id = %s",
-                    (result.place.lon, result.place.lat, mention_id),
+                    (by, result.place.lon, result.place.lat, mention_id),
                 )
             else:
                 cur.execute(

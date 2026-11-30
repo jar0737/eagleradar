@@ -4,7 +4,7 @@ import socket
 
 import pytest
 
-from eagleradar.geo.gazetteer import DEFAULT_CSV, Place, read_csv, station_variants
+from eagleradar.geo.gazetteer import DEFAULT_CSV, Crossing, Place, read_csv, station_variants
 from eagleradar.geo.geocoder import Geocoder
 
 SZ = "Steglitz-Zehlendorf"
@@ -152,3 +152,42 @@ def test_committed_list_works_without_internet(monkeypatch):
     assert geocoder.geocode("Tiergartenstr.", ["Tiergarten"]).place.locality == "Tiergarten"
     assert geocoder.geocode("Hauptstraße").status == "ambiguous"
     assert geocoder.geocode("Kiosk am Eck").status == "unknown"
+
+
+# Crossings (#34)
+BERLINER_SZ = street("Berliner Straße", 52.436, 13.268, "Zehlendorf", SZ, part=0)
+BERLINER_PANKOW = street("Berliner Straße", 52.57, 13.41, "Pankow", "Pankow", part=1)
+CROSSINGS = [
+    Crossing("Berliner Straße", "Teltower Damm", 52.43500, 13.26052, "Zehlendorf", SZ),
+    Crossing("Berliner Straße", "Hauptstraße", 52.48100, 13.35300, "Schöneberg", "x"),
+    Crossing("Berliner Straße", "Hauptstraße", 52.53100, 13.14100, "Staaken", "Spandau"),
+]
+
+
+@pytest.fixture(scope="module")
+def crossing_geocoder():
+    return Geocoder([*PLACES, BERLINER_SZ, BERLINER_PANKOW], CROSSINGS)
+
+
+def test_crossing_gets_the_crossing_point(crossing_geocoder):
+    result = crossing_geocoder.geocode("Teltower Damm / Berliner Straße")
+    assert result.status == "found"
+    assert result.place.kind == "intersection"
+    assert (result.place.lat, result.place.lon) == (52.43500, 13.26052)
+
+
+def test_crossing_with_written_forms(crossing_geocoder):
+    # "Berliner Straße" alone is ambiguous, the crossing with the Teltower Damm is not
+    assert crossing_geocoder.geocode("Berliner Straße").status == "ambiguous"
+    assert crossing_geocoder.geocode_crossing("Berliner Str.", "Teltower Damms").status == "found"
+
+
+def test_streets_that_do_not_meet(crossing_geocoder):
+    assert crossing_geocoder.geocode("Teltower Damm / Clayallee").status == "unknown"
+
+
+def test_streets_that_meet_twice_need_a_hint(crossing_geocoder):
+    assert crossing_geocoder.geocode("Hauptstraße / Berliner Straße").status == "ambiguous"
+    hinted = crossing_geocoder.geocode("Hauptstraße / Berliner Straße", hints=["Schöneberg"])
+    assert hinted.status == "found"
+    assert hinted.place.locality == "Schöneberg"

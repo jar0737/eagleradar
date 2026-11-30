@@ -2,8 +2,9 @@
 
 import json
 
-from eagleradar.geo.gazetteer import Place, load
-from eagleradar.pipeline import find_places, run
+from eagleradar.geo.gazetteer import Crossing, Place, load, load_crossings
+from eagleradar.geo.geocoder import Geocoder
+from eagleradar.pipeline import find_crossings, find_places, run
 
 DAMM = Place("Teltower Damm", "street", 52.43, 13.26, "osm", "Zehlendorf", "Steglitz-Zehlendorf")
 
@@ -58,3 +59,41 @@ def test_running_twice_adds_nothing_and_keeps_manual_places(tx):
     run(tx)
     run(tx)
     assert [name for name, _, _ in mentions(tx, post)] == ["Clayallee", "Teltower Damm"]
+
+
+BERLINER = Place(
+    "Berliner Straße", "street", 52.436, 13.268, "osm", "Zehlendorf", "Steglitz-Zehlendorf"
+)
+CROSSING = Crossing("Berliner Straße", "Teltower Damm", 52.435, 13.26052, "Zehlendorf", "SZ")
+
+
+def test_crossing_needs_a_crossing_word():
+    geocoder = Geocoder([DAMM, BERLINER], [CROSSING])
+    names = ["Teltower Damm", "Berliner Straße"]
+    assert find_crossings("Ampel aus, Kreuzung", names, geocoder) == [
+        "Teltower Damm / Berliner Straße"
+    ]
+    assert find_crossings("Ecke", names, geocoder)
+    assert find_crossings("Ampel an Teltower Damm und Berliner Straße", names, geocoder)
+    assert find_crossings("Stundenlang", names, geocoder) == []  # "und" only as a word
+    assert find_crossings("Stau vom Teltower Damm bis zur Berliner Straße", names, geocoder) == []
+    assert find_crossings("Kreuzung", ["Teltower Damm", "Clayallee"], geocoder) == []
+
+
+def test_post_at_a_crossing_gets_the_crossing_point(tx):
+    load(tx, [DAMM, BERLINER])
+    load_crossings(tx, [CROSSING])
+    post = add_post(
+        tx, "p1", "Ampeln am Teltower Damm aus, Kreuzung Berliner Straße total chaotisch."
+    )
+
+    report = run(tx)
+
+    assert report["crossings"] >= 1
+    assert ("Teltower Damm / Berliner Straße", "crossing", "found") in mentions(tx, post)
+    best = tx.execute(
+        "SELECT mention_text, geocoded_by, ST_Y(geom), ST_X(geom) FROM post_locations"
+        " WHERE post_id = %s",
+        (post,),
+    ).fetchone()
+    assert best == ("Teltower Damm / Berliner Straße", "intersection", 52.435, 13.26052)
