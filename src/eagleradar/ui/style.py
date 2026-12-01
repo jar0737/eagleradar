@@ -68,12 +68,45 @@ ROLES = {
 ACCENT_INK = {"light": "#ffffff", "dark": "#06161b"}  # Text auf der Akzentfarbe
 
 # Ereignistypen: Anzeigename und Markerfarbe (FA-05, FA-08)
+# ink = Farbe des Symbols auf dem Marker, icon = SVG-Pfad (viewBox 0 0 24 24) wie im Mockup
 EVENT_TYPES = {
-    "stromausfall": {"label": "Stromausfall", "color": "#f5c524"},
-    "hilfepunkt": {"label": "Hilfepunkt", "color": "#2438c7"},
-    "verkehr": {"label": "Verkehr", "color": "#2c3a47"},
-    "brand": {"label": "Brand", "color": "#d8392c"},
+    "stromausfall": {
+        "label": "Stromausfall",
+        "color": "#f5c524",
+        "ink": "#141829",  # Gelb braucht dunkles Symbol
+        "icon": '<path d="M13.5 2 4.5 13.6h5.9L9 22l10-12.6h-6.1z"/>',
+    },
+    "hilfepunkt": {
+        "label": "Hilfepunkt",
+        "color": "#2438c7",
+        "ink": "#ffffff",
+        "icon": '<path d="M9.6 3.5h4.8v6.1h6.1v4.8h-6.1v6.1H9.6v-6.1H3.5V9.6h6.1z"/>',
+    },
+    "verkehr": {
+        "label": "Verkehr",
+        "color": "#2c3a47",
+        "ink": "#ffffff",
+        "icon": (
+            '<path fill-rule="evenodd" d="M3 13.6 4.7 9.3A2 2 0 0 1 6.5 8h7.6a2 2 0 0 1 1.5.7'
+            "l2.9 3.4 1.9.4a1.6 1.6 0 0 1 1.3 1.6v2.2a.8.8 0 0 1-.8.8h-1.1a2.5 2.5 0 0 0-4.9 0"
+            "H9.2a2.5 2.5 0 0 0-4.9 0h-.5a.8.8 0 0 1-.8-.8zm3.6-1.6h3.9V9.8H7.5zm5.5 0h3.6"
+            'l-1.9-2.2H13z"/>'
+            '<circle cx="6.8" cy="17.5" r="1.9"/><circle cx="17" cy="17.5" r="1.9"/>'
+        ),
+    },
+    "brand": {
+        "label": "Brand",
+        "color": "#d8392c",
+        "ink": "#ffffff",
+        "icon": (
+            '<path d="M12.6 1.5c.6 3.6 5.9 5.9 5.9 11.8a6.5 6.5 0 0 1-13 0c0-2.8 1.8-4.2 '
+            '2.4-6.9 1.7.9 2.7 2.2 2.9 3.9 1.2-2.2 1.8-5.1 1.8-8.8z"/>'
+        ),
+    },
 }
+# Ohne Typ (FA-05 noch nicht gelaufen oder unbekannter Typ): grauer Marker mit Punkt
+UNTYPED_ICON = '<circle cx="12" cy="12" r="4"/>'
+
 
 # Medientyp bestimmt die Markerform, damit die Karte nicht nur über Farbe lesbar ist (FA-08)
 MARKER_SHAPES = {

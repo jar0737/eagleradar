@@ -23,7 +23,7 @@ ASSETS = Path(__file__).parent / "assets"
 DARK_KEY = "er_dark"  # Zustand des Schalters in st.session_state
 USER_KEY = "user"  # angemeldete Person: {"name", "role" ("einsatz"/"analyse"), "org"} oder None
 
-_FONTS_URL = (
+FONTS_URL = (
     "https://fonts.googleapis.com/css2?family=Radio+Canada+Big:wght@500;700"
     "&family=Radio+Canada:wght@400;500;600&display=swap"
 )
@@ -33,7 +33,7 @@ def _css(c: dict[str, str]) -> str:
     """Alle Styles für Leiste, Footer und Seitenhintergrund mit der Farbpalette c."""
     return f"""
 <style>
-@import url('{_FONTS_URL}');
+@import url('{FONTS_URL}');
 
 /* Streamlit-eigene Kopfzeile und Ränder ausblenden, damit unsere Leiste ganz oben sitzt */
 header[data-testid="stHeader"] {{ display: none; }}

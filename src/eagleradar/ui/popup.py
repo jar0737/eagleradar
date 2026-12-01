@@ -8,7 +8,7 @@ from html import escape
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from eagleradar.ui.style import COLORS, EVENT_TYPES
+from eagleradar.ui.style import COLORS, EVENT_TYPES, FONT_BODY, UNTYPED_ICON
 
 POPUP_WIDTH = 300
 MAX_TEXT = 280
@@ -42,6 +42,8 @@ def popup_html(
     event = EVENT_TYPES.get(_text(post["event_type"]) or "")
     label = event["label"] if event else "Ohne Typ"
     color = event["color"] if event else COLORS["muted"]
+    ink = event["ink"] if event else "#ffffff"
+    icon = event["icon"] if event else UNTYPED_ICON
 
     text = post["text"]
     if len(text) > MAX_TEXT:
@@ -51,9 +53,17 @@ def popup_html(
     who = f"als {short_pseudonym(author)} (pseudonymisiert)" if author else "ohne Autor"
 
     muted = f'style="color: {COLORS["muted"]}"'
+    # Name in Textfarbe, die Farbe trägt das Symbol: Gelb auf Weiß wäre kaum lesbar
+    glyph = (
+        f'<span aria-hidden="true" style="display: inline-grid; place-items: center;'
+        f" width: 20px; height: 20px; border-radius: 50%; background: {color};"
+        f' color: {ink}; vertical-align: -5px; margin-right: 6px">'
+        f'<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor">{icon}</svg></span>'
+    )
     parts = [
-        f'<div style="font-family: sans-serif; font-size: 13px; color: {COLORS["text"]}">',
-        f'<b style="color: {color}"><span aria-hidden="true">● </span>{escape(label)}</b>',
+        f'<div style="font-family: {FONT_BODY}, sans-serif; font-size: 13px;'
+        f' line-height: 1.45; color: {COLORS["text"]}">',
+        f"<b>{glyph}{escape(label)}</b>",
     ]
     if place:
         where = f"{place}, {locality}" if locality else place

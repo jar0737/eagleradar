@@ -65,6 +65,18 @@ time_range(posts)  # time slider under the map, 15-minute steps
   map (`ui/unplaced.py`). Map and list come from the same filtered posts, so together they
   always show every post.
 
+### `ui/map.py`: map (FA-02)
+
+- One marker per post with a point, from `load_posts()`: the best `place_mentions` row per post,
+  a crossing first (same rule as the view `post_locations`, #34).
+- Start view: Steglitz-Zehlendorf (`HOME`, as in mockup v9). Markers as in the mockup: circle in
+  the colour of the event type, white ring, SVG icon; grey for posts without a known type.
+- Markers close together form a cluster with the number of posts; clicking it or zooming in
+  splits it up, posts at the same point fan out at maximum zoom.
+- Popup content from `ui/popup.py` (FA-03). Panning and zooming do not rerun the page.
+- Tiles from OpenStreetMap, muted so the markers stand out; dark mode inverts only the tiles.
+  The map needs internet for the tiles; markers and lists work without.
+
 ## Data Model
 
 Input posts use JSONL format with one JSON object per line.
