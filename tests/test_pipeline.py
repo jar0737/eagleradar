@@ -58,3 +58,34 @@ def test_running_twice_adds_nothing_and_keeps_manual_places(tx):
     run(tx)
     run(tx)
     assert [name for name, _, _ in mentions(tx, post)] == ["Clayallee", "Teltower Damm"]
+
+
+def test_station_keeps_its_prefix():
+    # "S Wannsee" ist der Bahnhof, "Wannsee" allein der Ortsteil
+    names = [name for name, _, _ in find_places("Strom weg, rund um S Wannsee alles dunkel.")]
+    assert "S Wannsee" in names
+    assert "Bhf Südkreuz" in [name for name, _, _ in find_places("Bhf Südkreuz: Züge fallen aus")]
+    # ohne Präfix bleibt der Name der Ortserkennung, etwa für Spitznamen
+    assert [name for name, _, _ in find_places("Am Kotti ist es dunkel")] == ["Kottbusser Tor"]
+
+
+def test_post_about_a_station_lands_at_the_station(tx):
+    locality = Place("Wannsee", "locality", 52.4197, 13.1345, "alkis", "Wannsee", "SZ")
+    station = Place(
+        "Wannsee",
+        "station",
+        52.4213,
+        13.1799,
+        "osm",
+        "Wannsee",
+        "SZ",
+        ("s wannsee", "bahnhof wannsee"),
+    )
+    load(tx, [locality, station])
+    post = add_post(tx, "p1", "S Wannsee: Anzeigetafeln und Aufzüge sind aus.")
+    run(tx)
+    point = tx.execute(
+        "SELECT ST_Y(geom), ST_X(geom) FROM place_mentions WHERE post_id = %s AND geom IS NOT NULL",
+        (post,),
+    ).fetchone()
+    assert point == (52.4213, 13.1799)

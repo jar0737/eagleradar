@@ -135,3 +135,45 @@ def test_load_posts_gives_one_point_per_post(tx):
         52.435,
         13.26052,
     )
+
+
+def test_best_point_is_the_most_precise_place(tx):
+    from eagleradar.geo.gazetteer import Place, load
+    from eagleradar.ui.data import load_posts
+
+    load(
+        tx,
+        [
+            Place("Zehlendorf", "locality", 52.43, 13.25, "alkis", "Zehlendorf", "SZ"),
+            Place("Teltower Damm", "street", 52.421, 13.264, "osm", "Zehlendorf", "SZ"),
+            Place("Südkreuz", "station", 52.4763, 13.3654, "osm", "Schöneberg", "TS"),
+            Place("Wannsee", "locality", 52.4197, 13.1345, "alkis", "Wannsee", "SZ"),
+        ],
+    )
+
+    def post(key: str, mentions: list[tuple[str, float, float, float]]) -> int:
+        post_id = tx.execute(
+            "INSERT INTO posts (source, source_post_id, text, created_at)"
+            " VALUES ('test-map', %s, 'x', now()) RETURNING id",
+            (key,),
+        ).fetchone()[0]
+        for text, confidence, lat, lon in mentions:
+            tx.execute(
+                "INSERT INTO place_mentions (post_id, mention_text, detected_by, confidence,"
+                " geocode_status, geocoded_by, geom) VALUES (%s, %s, 'regex', %s, 'found',"
+                " 'gazetteer', ST_SetSRID(ST_MakePoint(%s, %s), 4326))",
+                (post_id, text, confidence, lon, lat),
+            )
+        return post_id
+
+    # Das Ortsteil hat die höhere Konfidenz, die Straße ist trotzdem genauer
+    street = post(
+        "s1", [("Teltower Damm", 0.88, 52.421, 13.264), ("Zehlendorf", 0.98, 52.43, 13.25)]
+    )
+    # "Bhf Südkreuz: Züge Richtung Wannsee": der zuerst genannte Ort zählt
+    first = post(
+        "s2", [("Bhf Südkreuz", 0.88, 52.4763, 13.3654), ("Wannsee", 0.98, 52.4197, 13.1345)]
+    )
+    posts = load_posts(tx).set_index("id")
+    assert posts.loc[street, "place"] == "Teltower Damm"
+    assert posts.loc[first, "place"] == "Bhf Südkreuz"

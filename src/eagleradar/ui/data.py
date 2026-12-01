@@ -25,11 +25,16 @@ def load_posts(conn: psycopg.Connection) -> pd.DataFrame:
         " p.author_pseudonym, coalesce(w.reason, 'placed'), loc.mention_text, loc.lat, loc.lon"
         " FROM posts p"
         " LEFT JOIN posts_without_place w ON w.post_id = p.id"
-        # Ein Punkt pro Beitrag, eine Kreuzung zuerst (gleiche Regel wie post_locations, #34)
+        # Ein Punkt pro Beitrag, der genaueste: Kreuzung, dann Straße, Bahnhof oder Gebäude,
+        # erst dann Ortsteil oder Bezirk. Sonst der zuerst genannte Ort, nicht die Konfidenz:
+        # die ist für Ortsteile höher und sagt nichts darüber, wie genau der Punkt ist.
         " LEFT JOIN LATERAL ("
         "   SELECT m.mention_text, ST_Y(m.geom) AS lat, ST_X(m.geom) AS lon"
         "   FROM place_mentions m WHERE m.post_id = p.id AND m.geom IS NOT NULL"
-        "   ORDER BY (m.geocoded_by = 'intersection') DESC, m.confidence DESC NULLS LAST, m.id"
+        "   ORDER BY (m.geocoded_by = 'intersection') DESC,"
+        "     EXISTS (SELECT 1 FROM places a WHERE a.kind IN ('locality', 'district')"
+        "             AND ST_Equals(a.geom, m.geom)),"
+        "     m.id"
         "   LIMIT 1"
         " ) loc ON true"
         " ORDER BY p.created_at, p.id"
