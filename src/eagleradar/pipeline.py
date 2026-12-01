@@ -13,11 +13,21 @@ from pathlib import Path
 import psycopg
 
 from eagleradar.db import connect
+from eagleradar.geo.gazetteer import normalize
 from eagleradar.geo.geocoder import geocode_mentions
 from eagleradar.nlp.place_extractor import extract_places, match_gazetteer, merge_places
 from eagleradar.nlp.regex_detector import find_regex_places
 
 HAS_GLINER = importlib.util.find_spec("gliner") is not None
+STATION_WORDS = {"s", "u", "bahnhof"}  # nach normalize(): "S+U", "S-Bahnhof", "Bhf" gehören dazu
+
+
+def _name(place) -> str:
+    # Die Ortserkennung macht aus "S Wannsee" nur "Wannsee", das wäre der Ortsteil.
+    # Mit Präfix geben wir den Text weiter, wie er im Beitrag steht.
+    if normalize(place.text).split(" ")[0] in STATION_WORDS:
+        return place.text
+    return place.normalized_name
 
 
 def find_places(text: str) -> list[tuple[str, str, float]]:
@@ -26,7 +36,7 @@ def find_places(text: str) -> list[tuple[str, str, float]]:
         places = extract_places(text).places
     else:  # ohne das Extra "nlp" nur Regex
         places = match_gazetteer(merge_places(find_regex_places(text)))
-    return [(p.normalized_name, "+".join(p.detected_by), p.confidence) for p in places]
+    return [(_name(p), "+".join(p.detected_by), p.confidence) for p in places]
 
 
 def run(conn: psycopg.Connection, predictions: Path | None = None) -> Counter:

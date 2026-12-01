@@ -10,16 +10,14 @@ import streamlit as st
 from eagleradar.db import connect
 from eagleradar.ui.data import load_posts
 from eagleradar.ui.filters import (
-    LOCAL,
-    TYPE_LABELS,
-    UNTYPED,
     apply_filters,
     current_filters,
     filter_bar,
     no_match,
     time_range,
 )
-from eagleradar.ui.layout import USER_KEY, footer, header, setup_page
+from eagleradar.ui.layout import USER_KEY, footer, header, is_dark, setup_page
+from eagleradar.ui.map import show_map
 from eagleradar.ui.unplaced import split_by_place, unplaced_list
 
 # Bis der Login fertig ist: Demo-Personen wie im Mockup, eine pro Rolle
@@ -34,21 +32,6 @@ st.session_state.setdefault(USER_KEY, DEMO_USERS["einsatz"])
 def cached_posts() -> pd.DataFrame:
     with connect(connect_timeout=5) as conn:
         return load_posts(conn)
-
-
-def post_list(shown: pd.DataFrame) -> None:
-    """Die Meldungen mit Ort als Tabelle, bis die Karte (FA-02) sie zeigt."""
-    st.dataframe(
-        pd.DataFrame(
-            {
-                "Zeit": shown["created_at"].dt.tz_convert(LOCAL).dt.strftime("%d.%m. %H:%M"),
-                "Typ": shown["event_type"].fillna(UNTYPED).map(TYPE_LABELS),
-                "Quelle": shown["source"].str.capitalize(),
-                "Text": shown["text"],
-            }
-        ),
-        hide_index=True,
-    )
 
 
 def map_page() -> None:
@@ -74,7 +57,7 @@ def map_page() -> None:
             f"{len(shown)} von {len(posts)} Meldungen: "
             f"{len(placed)} auf der Karte, {len(unplaced)} ohne Ort"
         )
-        post_list(placed)  # FA-02 setzt hier die Karte ein, mit `placed` als Markern
+    show_map(placed, dark=is_dark())  # bleibt stehen, auch wenn kein Marker passt
     time_range(posts)
     if not shown.empty:
         unplaced_list(unplaced)

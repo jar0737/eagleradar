@@ -52,7 +52,8 @@ def test_a_name_in_the_database_is_never_shown():
 def test_post_without_author_or_type():
     html = popup_html({**POST, "author_pseudonym": None, "event_type": None})
     assert "ohne Autor" in html
-    assert f'color: {COLORS["muted"]}"><span aria-hidden="true">● </span>Ohne Typ' in html
+    assert f"background: {COLORS['muted']}" in html
+    assert "</svg></span>Ohne Typ</b>" in html
 
 
 def test_text_cannot_inject_html():

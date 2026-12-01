@@ -45,5 +45,5 @@ The gazetteer contains no personal data.
 | Service | Used for | Policy notes |
 |---|---|---|
 | Nominatim (OpenStreetMap) | geocoding | max 1 request/s, meaningful user agent, cache results |
-| Map tiles (OSM / CARTO) | map background | show attribution in the app |
+| Map tiles (`tile.openstreetmap.org`) | map background | attribution shown in the app; light use only, no bulk downloads ([tile usage policy](https://operations.osmfoundation.org/policies/tiles/)). CARTO basemaps need an API key since 2026 |
 | Streamlit | web framework | usage statistics disabled in `.streamlit/config.toml` |

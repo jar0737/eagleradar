@@ -22,6 +22,10 @@ def sample_posts() -> pd.DataFrame:
     frame["author_pseudonym"] = None
     # Jeder zweite Beitrag hat einen Ort, die anderen keinen
     frame["place_status"] = ["placed" if i % 2 == 0 else "no_mention" for i in range(len(frame))]
+    placed = frame["place_status"] == "placed"
+    frame["place"] = frame["text"].where(placed, None).str[:20]
+    frame["lat"] = [52.43 + i / 1000 if ok else None for i, ok in enumerate(placed)]
+    frame["lon"] = [13.26 + i / 1000 if ok else None for i, ok in enumerate(placed)]
     frame["created_at"] = pd.to_datetime(frame["created_at"], utc=True)
     return frame[POST_COLUMNS]
 
@@ -44,10 +48,16 @@ def caption(app: AppTest) -> str:
     return next(c.value for c in app.caption if "Meldungen" in c.value)
 
 
+def map_markers(app: AppTest) -> int:
+    # st_folium ist eine eigene Komponente; AppTest kennt nur ihre Argumente
+    (component,) = [e for e in app.get("component_instance")]
+    return component.proto.json_args.count("L.marker(")
+
+
 def test_map_page_shows_all_posts(app):
     assert caption(app) == "84 von 84 Meldungen: 42 auf der Karte, 42 ohne Ort"
-    on_map, without_place = (len(table.value) for table in app.dataframe)
-    assert (on_map, without_place) == (42, 42)
+    assert map_markers(app) == 42
+    assert len(app.dataframe[0].value) == 42
     assert app.subheader[0].value == "Ohne Ort (42)"
 
 
@@ -56,7 +66,7 @@ def test_source_filter_changes_the_list(app):
     shown = int(caption(app).split()[0])
     assert 0 < shown < 84
     # FA-12: Karte und Liste zusammen ergeben immer alle gezeigten Meldungen
-    assert sum(len(table.value) for table in app.dataframe) == shown
+    assert map_markers(app) + len(app.dataframe[0].value) == shown
 
 
 def test_empty_database_explains_the_import(monkeypatch):
