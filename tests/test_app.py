@@ -19,6 +19,9 @@ def sample_posts() -> pd.DataFrame:
     frame = pd.DataFrame(posts).rename(columns={"id": "source_post_id"})
     frame["id"] = range(1, len(frame) + 1)
     frame["event_type"] = None
+    frame["author_pseudonym"] = None
+    # Jeder zweite Beitrag hat einen Ort, die anderen keinen
+    frame["place_status"] = ["placed" if i % 2 == 0 else "no_mention" for i in range(len(frame))]
     frame["created_at"] = pd.to_datetime(frame["created_at"], utc=True)
     return frame[POST_COLUMNS]
 
@@ -42,15 +45,18 @@ def caption(app: AppTest) -> str:
 
 
 def test_map_page_shows_all_posts(app):
-    assert caption(app) == "84 von 84 Meldungen"
-    assert len(app.dataframe[0].value) == 84
+    assert caption(app) == "84 von 84 Meldungen: 42 auf der Karte, 42 ohne Ort"
+    on_map, without_place = (len(table.value) for table in app.dataframe)
+    assert (on_map, without_place) == (42, 42)
+    assert app.subheader[0].value == "Ohne Ort (42)"
 
 
 def test_source_filter_changes_the_list(app):
     app.checkbox(key="flt_src_reddit").uncheck().run()
     shown = int(caption(app).split()[0])
     assert 0 < shown < 84
-    assert len(app.dataframe[0].value) == shown
+    # FA-12: Karte und Liste zusammen ergeben immer alle gezeigten Meldungen
+    assert sum(len(table.value) for table in app.dataframe) == shown
 
 
 def test_empty_database_explains_the_import(monkeypatch):
