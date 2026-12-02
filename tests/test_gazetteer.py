@@ -3,11 +3,15 @@
 import pytest
 
 from eagleradar.geo.gazetteer import (
+    CROSSINGS_CSV,
     DEFAULT_CSV,
+    Crossing,
     Place,
     normalize,
+    read_crossings,
     read_csv,
     station_variants,
+    write_crossings,
     write_csv,
 )
 
@@ -92,3 +96,20 @@ def test_committed_list_contains_the_known_places():
     assert len({p.part for p in find("Clayallee", "street")}) == 1  # one street, 4 localities
     (main_station,) = find("Hauptbahnhof", "station")  # not the park railway in Wuhlheide
     assert main_station.locality == "Moabit"
+
+
+def test_crossings_roundtrip(tmp_path):
+    crossing = Crossing("Berliner Straße", "Teltower Damm", 52.435, 13.26052, "Zehlendorf", "SZ")
+    write_crossings([crossing], tmp_path / "x.csv")
+    assert read_crossings(tmp_path / "x.csv") == [crossing]
+
+
+def test_committed_crossings_are_usable():
+    assert CROSSINGS_CSV.stat().st_size < 2000 * 1024  # pre-commit limit for large files
+    crossings = read_crossings()
+    assert len(crossings) > 10_000
+    assert all(c.street_a < c.street_b and 52 < c.lat < 53 and 13 < c.lon < 14 for c in crossings)
+    damm = [
+        c for c in crossings if (c.street_a, c.street_b) == ("Berliner Straße", "Teltower Damm")
+    ]
+    assert [c.locality for c in damm] == ["Zehlendorf"]

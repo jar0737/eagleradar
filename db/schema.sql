@@ -107,3 +107,24 @@ FROM posts p
 LEFT JOIN place_mentions m ON m.post_id = p.id
 GROUP BY p.id
 HAVING count(m.geom) = 0;
+
+-- Where two named streets meet (#34). Filled from data/sample/intersections.csv together with
+-- the places: uv run python -m eagleradar.geo.gazetteer
+CREATE TABLE IF NOT EXISTS intersections (
+    id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    street_a TEXT NOT NULL,                       -- street_a < street_b
+    street_b TEXT NOT NULL,
+    locality TEXT,
+    district TEXT,
+    geom     geometry(Point, 4326) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS intersections_streets_idx ON intersections (street_a, street_b);
+
+-- One point per post for the map (FA-02): a crossing beats a street or a station.
+CREATE OR REPLACE VIEW post_locations AS
+SELECT DISTINCT ON (m.post_id)
+       m.post_id, m.id AS mention_id, m.mention_text, m.geocoded_by, m.geom
+FROM place_mentions m
+WHERE m.geom IS NOT NULL
+ORDER BY m.post_id, (m.geocoded_by = 'intersection') DESC, m.confidence DESC NULLS LAST, m.id;
