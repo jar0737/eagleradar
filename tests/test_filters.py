@@ -186,6 +186,20 @@ def test_page_empty_result_offers_reset(page):
     assert hits(page) == 4
 
 
+def test_untyped_post_stays_none_next_to_typed_ones(tx):
+    # sobald die Pipeline Typen setzt, machte pandas aus NULL ein NaN
+    from eagleradar.ui.data import load_posts
+
+    tx.execute(
+        "INSERT INTO posts (source, source_post_id, text, created_at, event_type) VALUES"
+        " ('test-mixed', 'm1', 'Brand', now(), 'brand'),"
+        " ('test-mixed', 'm2', 'Wie lange noch?', now(), NULL)"
+    )
+    posts = load_posts(tx)
+    types = posts[posts["source"] == "test-mixed"].sort_values("id")["event_type"].tolist()
+    assert types == ["brand", None]
+
+
 def test_load_posts_from_database(tx):
     from eagleradar.ui.data import load_posts
 

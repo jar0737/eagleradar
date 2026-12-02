@@ -41,5 +41,6 @@ def load_posts(conn: psycopg.Connection) -> pd.DataFrame:
     ).fetchall()
     posts = pd.DataFrame(rows, columns=POST_COLUMNS)
     posts["created_at"] = pd.to_datetime(posts["created_at"], utc=True)
-    posts["event_type"] = posts["event_type"].astype("object")
+    types = posts["event_type"].astype("object")
+    posts["event_type"] = types.where(types.notna(), None)  # NaN -> None
     return posts

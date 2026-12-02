@@ -1,4 +1,4 @@
-"""Pipeline: Orte in allen Beiträgen finden, speichern und geocoden.
+"""Pipeline: Orte und Ereignistyp in allen Beiträgen finden, speichern und geocoden.
 
 uv run python -m eagleradar.pipeline
 uv run python -m eagleradar.pipeline --predictions predictions.jsonl
@@ -15,6 +15,7 @@ import psycopg
 from eagleradar.db import connect
 from eagleradar.geo.gazetteer import normalize
 from eagleradar.geo.geocoder import geocode_mentions
+from eagleradar.nlp.event_classifier import classify_event
 from eagleradar.nlp.place_extractor import extract_places, match_gazetteer, merge_places
 from eagleradar.nlp.regex_detector import find_regex_places
 
@@ -39,6 +40,12 @@ def find_places(text: str) -> list[tuple[str, str, float]]:
     return [(_name(p), "+".join(p.detected_by), p.confidence) for p in places]
 
 
+def event_type(text: str) -> str | None:
+    """FA-05. "sonstiges" kennt die UI nicht, None zeigt sie als "Ohne Typ"."""
+    event = classify_event(text)
+    return None if event == "sonstiges" else event
+
+
 def run(conn: psycopg.Connection, predictions: Path | None = None) -> Counter:
     """Alle Beiträge durchgehen. Der Aufrufer committet."""
     posts = conn.execute("SELECT id, source_post_id, text FROM posts ORDER BY id").fetchall()
@@ -60,10 +67,10 @@ def run(conn: psycopg.Connection, predictions: Path | None = None) -> Counter:
                 [(post_id, *place) for place in places],
             )
             report["with_place"] += bool(places)
-            # FA-05: hier kommt der Ereignistyp dazu
-            rows.append(
-                {"id": source_post_id, "place_mentions": [p[0] for p in places], "event_type": None}
-            )
+            event = event_type(text)
+            cur.execute("UPDATE posts SET event_type = %s WHERE id = %s", (event, post_id))
+            names = [p[0] for p in places]
+            rows.append({"id": source_post_id, "place_mentions": names, "event_type": event})
 
     report.update(geocode_mentions(conn))
 

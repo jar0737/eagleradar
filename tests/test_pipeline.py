@@ -47,6 +47,30 @@ def test_run_stores_and_geocodes_places(tx, tmp_path):
     assert rows["p2"]["place_mentions"] == []
 
 
+def event_type(tx, post: int) -> str | None:
+    return tx.execute("SELECT event_type FROM posts WHERE id = %s", (post,)).fetchone()[0]
+
+
+def test_run_sets_the_event_type(tx, tmp_path):
+    outage = add_post(tx, "p1", "Stromausfall am Teltower Damm")
+    fire = add_post(tx, "p2", "Kabelbrand an der Brücke")
+    out = tmp_path / "predictions.jsonl"
+
+    run(tx, predictions=out)
+
+    assert event_type(tx, outage) == "stromausfall"
+    assert event_type(tx, fire) == "brand"
+    rows = {row["id"]: row for row in map(json.loads, out.read_text("utf-8").splitlines())}
+    assert rows["p1"]["event_type"] == "stromausfall"
+
+
+def test_post_without_known_type_stays_untyped(tx):
+    # "sonstiges" kennt die UI nicht, NULL zeigt sie als "Ohne Typ"
+    post = add_post(tx, "p1", "Wie lange noch?")
+    run(tx)
+    assert event_type(tx, post) is None
+
+
 def test_running_twice_adds_nothing_and_keeps_manual_places(tx):
     load(tx, [DAMM])
     post = add_post(tx, "p1", "Ampeln am Teltower Damm aus")
