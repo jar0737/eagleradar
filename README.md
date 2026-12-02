@@ -12,15 +12,18 @@ posts, detect duplicates and show them as markers on an interactive map with
 
 ## Requirements
 
-| Requirement | Module | Status |
-|---|---|---|
-| Import posts (dataset; optionally an allowed live API) | `ingest/` | ⬜ open |
-| Detect place mentions in text (NLP) | `nlp/` | ⬜ open |
-| Detect event types | `nlp/` | ⬜ open |
-| Detect place names in images / video (CV) | `vision/` | ⬜ open |
-| Geocode place names (e.g. "Tiergartenstr.") | `geo/` | ✅ done |
-| Group similar posts, detect duplicates | `clustering/` | ⬜ open |
-| Map markers with source, time and type | `app.py` | ⬜ open |
+Status on 2026-12-02 (issues on GitHub):
+
+| Requirement | Module | Issues | Status |
+|---|---|---|---|
+| Import posts (dataset; optionally an allowed live API) | `ingest/` | FA-01, FA-14 | 🟡 dataset done, live API open |
+| Detect place mentions in text (NLP) | `nlp/` | FA-04 | ✅ done |
+| Detect event types | `nlp/` | FA-05 | 🟡 in the pipeline, 17.9 % correct (target 80 %) |
+| Detect place names in images / video (CV) | `vision/` | FA-09 | ⬜ open |
+| Geocode place names (e.g. "Tiergartenstr.") | `geo/` | FA-06, T-07, FA-13 | 🟡 gazetteer done, crossings in review, online fallback open |
+| Group similar posts, detect duplicates | `clustering/` | FA-10, FA-11 | ⬜ open |
+| Map markers with source, time and type | `ui/`, `app.py` | FA-02, 03, 07, 08, 12 | 🟡 map, popup, filters, list without place done; marker shape open |
+| Outage area, timeline | `ui/` | FA-15, FA-16 | ⬜ open |
 
 ## Quick start
 
@@ -51,11 +54,15 @@ PyTorch. See the uv guide "Using uv with PyTorch" for the CPU-only setup.
 ```
 src/eagleradar/
   app.py          Streamlit web app
+  ui/             map, popup, filters, list of posts without a place
   ingest/         import posts
   nlp/            event types, place mentions in text
   vision/         place names in images / video
   geo/            geocoding
   clustering/     duplicates, groups
+  pipeline.py     posts -> place mentions -> coordinates
+  db.py           database connection
+db/               database schema
 scripts/          helper scripts (data preparation, evaluation)
 tests/            pytest
 data/sample/      small committed demo data (everything else in data/ is git-ignored)
@@ -80,6 +87,7 @@ GitHub Actions runs lint and tests on every push and pull request. Workflow: [do
 - [Data and privacy](docs/data-and-privacy.md)
 - [Evaluation](docs/evaluation.md)
 - [Contributing](docs/contributing.md)
+- [Pair programming](docs/pair-programming.md)
 
 ## Team
 

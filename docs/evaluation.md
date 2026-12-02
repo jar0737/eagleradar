@@ -79,7 +79,12 @@ both are compared with `normalize()` from `geo/gazetteer.py` ("Str." = "Straße"
 | Date | Configuration | Place recognition | Without place left empty | Mention P / R | Event accuracy |
 |---|---|---|---|---|---|
 | 2026-11-30 | `nlp/` regex detector + its gazetteer, without GLiNER | 54.8 % | 90.9 % | 83.6 % / 53.5 % | – |
+| 2026-12-02 | `pipeline.py` without GLiNER, `nlp/event_classifier.py` | 87.7 % | 100 % | 90.5 % / 88.4 % | 17.9 % |
 
 ## Error analysis
 
 <!-- Which posts fail, and why? -->
+
+FA-05 (2026-12-02): 69 of 84 posts are wrong, 68 of them come out as "sonstiges". The
+keyword lists miss common wording, for example "Feuerwehr", "brennen", "qualmt",
+"Ampel ... ausgefallen", "Aufzug steckt fest", "warme Getränke".

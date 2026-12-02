@@ -21,6 +21,7 @@ The current implementation is still in progress. Not all pipeline components are
 | `clustering/` | Group similar posts and detect duplicates | Post records | Cluster IDs |
 | `db.py` | Database access | Post records | Stored records |
 | `pipeline.py` | Find places in all posts, save them, geocode: `python -m eagleradar.pipeline` | `posts` | `place_mentions` with coordinates |
+| `ui/` | Map, popup, filters, list of posts without a place | Posts with coordinates | Streamlit components |
 | `app.py` | Streamlit user interface | Processed data | Dashboard |
 | `scripts/evaluate.py` | Evaluate predictions | Labelled data and predictions | Evaluation metrics |
 
@@ -53,13 +54,16 @@ change shows at once (NFA-02: under 1 s, tested with 20,000 posts).
 ```python
 filter_bar(posts)  # type chips, source popover, reset
 shown = apply_filters(posts, current_filters(posts))
-# FA-02: draw `shown` as markers here
+placed, unplaced = split_by_place(shown)
+show_map(placed, dark=is_dark())  # FA-02
 time_range(posts)  # time slider under the map, 15-minute steps
+unplaced_list(unplaced)  # FA-12
 ```
 
 - All filters combine (AND). A type or source that is switched off hides its posts; switched
   off completely, nothing is shown and `no_match()` offers the reset.
-- Posts without an event type (FA-05 not run yet) have their own chip, "Ohne Typ".
+- Posts without an event type have their own chip, "Ohne Typ". The pipeline stores
+  "sonstiges" from FA-05 as NULL, so those posts land there too.
 - The number on each chip counts the posts it would show under the other filters.
 - FA-12: posts without a point (`posts_without_place`, with the reason) are listed below the
   map (`ui/unplaced.py`). Map and list come from the same filtered posts, so together they
@@ -112,8 +116,13 @@ and the correct answers under `expected`; see [evaluation.md](evaluation.md#test
 
 ## Known Limitations
 
-- The full processing pipeline is not yet implemented.
-- NLP and computer vision components are still in progress.
-- Clustering is not implemented yet.
-- Evaluation needs a predictions JSONL file; no script writes one from the pipeline yet.
+- The event classifier (FA-05) gets 17.9 % right on the test set (target 80 %), so most
+  posts show as "Ohne Typ"; see [evaluation.md](evaluation.md#results). The pipeline already
+  stores its result, the keyword lists in `nlp/event_classifier.py` need fixing.
+- `tests/test_map.py::test_fast_enough_for_the_sample` fails on slower machines (Windows
+  laptop: about 2 s to render 500 markers, limit 1 s), CI passes. Nearly all of the time is
+  folium rendering the HTML, not `build_map()`. Next sprint: speed up the rendering or
+  measure against the NFA-02 limit of 3 s.
+- Computer vision (FA-09) and clustering (FA-10, FA-11) are not implemented yet.
+- Predictions for `scripts/evaluate.py` come from `python -m eagleradar.pipeline --predictions`.
 - The labelled test set is synthetic (84 posts); results on real posts may be lower.
