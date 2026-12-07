@@ -44,6 +44,11 @@ The current implementation is still in progress. Not all pipeline components are
   its coordinates are in the longest section.
 - A locality or district mentioned in the same post decides between several places.
 - The view `posts_without_place` lists all posts that cannot be shown on the map, with the reason.
+- Crossings (#34): when a post names two streets with "Kreuzung", "Ecke", "/", "&" or "und"
+  and they really meet (`data/sample/intersections.csv`), the pipeline adds the mention
+  `"A / B"`; the geocoder places it at the crossing (`geocoded_by = 'intersection'`).
+  Streets that meet more than once need an Ortsteil from the post, else it is `ambiguous`.
+- The view `post_locations` gives one point per post for the map: a crossing comes first.
 
 ### `ui/filters.py`: filters (FA-07)
 

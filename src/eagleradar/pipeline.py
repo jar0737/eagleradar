@@ -7,19 +7,23 @@ uv run python -m eagleradar.pipeline --predictions predictions.jsonl
 import argparse
 import importlib.util
 import json
+import re
 from collections import Counter
+from itertools import combinations
 from pathlib import Path
 
 import psycopg
 
 from eagleradar.db import connect
-from eagleradar.geo.gazetteer import normalize
-from eagleradar.geo.geocoder import geocode_mentions
+from eagleradar.geo.gazetteer import normalize, read_crossings_db, read_db
+from eagleradar.geo.geocoder import CROSSING, Geocoder, geocode_mentions
 from eagleradar.nlp.place_extractor import extract_places, match_gazetteer, merge_places
 from eagleradar.nlp.regex_detector import find_regex_places
 
 HAS_GLINER = importlib.util.find_spec("gliner") is not None
 STATION_WORDS = {"s", "u", "bahnhof"}  # nach normalize(): "S+U", "S-Bahnhof", "Bhf" gehören dazu
+# "Kreuzung Teltower Damm", "Ecke Drakestraße", "Clayallee / Berliner Straße", "X und Y"
+CROSSING_WORDS = re.compile(r"kreuzung|ecke|/|&|\bund\b", re.IGNORECASE)
 
 
 def _name(place) -> str:
@@ -39,11 +43,20 @@ def find_places(text: str) -> list[tuple[str, str, float]]:
     return [(_name(p), "+".join(p.detected_by), p.confidence) for p in places]
 
 
+def find_crossings(text: str, names: list[str], geocoder: Geocoder) -> list[str]:
+    """Two streets from the post that really meet, if the text speaks of a crossing."""
+    if not CROSSING_WORDS.search(text):
+        return []
+    pairs = combinations(dict.fromkeys(names), 2)
+    return [f"{a}{CROSSING}{b}" for a, b in pairs if geocoder.crossings(a, b)]
+
+
 def run(conn: psycopg.Connection, predictions: Path | None = None) -> Counter:
     """Alle Beiträge durchgehen. Der Aufrufer committet."""
     posts = conn.execute("SELECT id, source_post_id, text FROM posts ORDER BY id").fetchall()
     report = Counter(posts=len(posts))
     rows = []
+    geocoder = Geocoder(read_db(conn), read_crossings_db(conn))
 
     with conn.cursor() as cur:
         for post_id, source_post_id, text in posts:
@@ -59,13 +72,20 @@ def run(conn: psycopg.Connection, predictions: Path | None = None) -> Counter:
                 " VALUES (%s, %s, %s, %s)",
                 [(post_id, *place) for place in places],
             )
+            crossings = find_crossings(text, [p[0] for p in places], geocoder)
+            cur.executemany(
+                "INSERT INTO place_mentions (post_id, mention_text, detected_by, confidence)"
+                " VALUES (%s, %s, 'crossing', 0.9)",
+                [(post_id, crossing) for crossing in crossings],
+            )
             report["with_place"] += bool(places)
+            report["crossings"] += len(crossings)
             # FA-05: hier kommt der Ereignistyp dazu
             rows.append(
                 {"id": source_post_id, "place_mentions": [p[0] for p in places], "event_type": None}
             )
 
-    report.update(geocode_mentions(conn))
+    report.update(geocode_mentions(conn, geocoder))
 
     if predictions:
         lines = (json.dumps(row, ensure_ascii=False) for row in rows)
@@ -89,7 +109,7 @@ def main() -> None:
     print(
         f"{report['posts']} Beiträge, {report['with_place']} mit Ortsangabe. "
         f"Geocoding: {report['found']} verortet, {report['ambiguous']} mehrdeutig, "
-        f"{report['unknown']} unbekannt."
+        f"{report['unknown']} unbekannt. Kreuzungen: {report['crossings']}."
     )
     if not HAS_GLINER:
         print("Ohne GLiNER, nur Regex (uv sync --extra nlp).")
