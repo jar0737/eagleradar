@@ -90,3 +90,9 @@ def test_renders_on_a_folium_map():
     page = m.get_root().render()
     assert short_pseudonym(PSEUDONYM) in page
     assert "07:52 Uhr" in page
+
+
+def test_image_post_says_so():
+    assert "Bildmeldung" in popup_html({**POST, "media_type": "bild"})
+    assert "Bildmeldung" not in popup_html({**POST, "media_type": "text"})
+    assert "Bildmeldung" not in popup_html(POST)  # ohne Medientyp: wie Text

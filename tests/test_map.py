@@ -1,4 +1,4 @@
-"""Karte mit Markern (FA-02)."""
+"""Karte mit Markern (FA-02), Markerform und Legende (FA-08)."""
 
 import json
 import re
@@ -7,8 +7,8 @@ from datetime import UTC, datetime
 
 import pandas as pd
 
-from eagleradar.ui.map import HOME, build_map, marker_html
-from eagleradar.ui.style import COLORS, EVENT_TYPES
+from eagleradar.ui.map import HOME, build_map, legend_html, marker_html, marker_shape
+from eagleradar.ui.style import COLORS, EVENT_TYPES, MEDIA_LABELS
 
 T0 = datetime(2026, 1, 3, 6, 52, tzinfo=UTC)  # 07:52 in Berlin
 
@@ -61,6 +61,62 @@ def test_post_without_type_is_grey():
 
 def test_dark_text_on_the_yellow_marker():
     assert EVENT_TYPES["stromausfall"]["ink"] in marker_html("stromausfall")
+
+
+def test_text_is_a_circle_and_image_a_diamond():
+    text = marker_html("brand", "text")
+    image = marker_html("brand", "bild")
+    assert 'data-shape="circle"' in text and "border-radius: 50%" in text
+    assert 'data-shape="diamond"' in image and "rotate(45deg)" in image
+    # Farbe und Symbol bleiben gleich, nur die Form wechselt
+    assert EVENT_TYPES["brand"]["color"] in image
+    assert EVENT_TYPES["brand"]["icon"] in image
+
+
+def test_missing_or_unknown_media_type_counts_as_text():
+    assert marker_shape(None) == marker_shape(float("nan")) == marker_shape("video") == "circle"
+    assert marker_shape("bild") == "diamond"
+
+
+def test_image_posts_get_the_diamond_on_the_map():
+    frame = posts(("verkehr", 52.43, 13.26), ("verkehr", 52.44, 13.27))
+    frame["media_type"] = ["text", "bild"]
+    html = render(frame)
+    # nur die Marker zählen, nicht die Legende
+    shapes = re.findall(r'"html": "\\u003cdiv data-shape=\\"(\w+)', html)
+    assert sorted(shapes) == ["circle", "diamond"]
+    assert '"title": "Verkehr, Bildmeldung: Teltower Damm"' in html
+
+
+def test_posts_without_media_column_still_render_as_circles():
+    html = render(posts(("verkehr", 52.43, 13.26)))  # z. B. alte Daten ohne media_type
+    assert re.findall(r'"html": "\\u003cdiv data-shape=\\"(\w+)', html) == ["circle"]
+
+
+def test_legend_explains_types_and_shapes():
+    legend = legend_html()
+    for event in EVENT_TYPES.values():
+        assert event["label"] in legend
+    assert "Ohne Typ" in legend
+    for label in MEDIA_LABELS.values():
+        assert label in legend
+    assert "rotate(45deg)" in legend and "border-radius: 50%" in legend
+
+
+def test_legend_is_on_the_map_and_can_be_collapsed():
+    html = render(posts())
+    assert "position: 'bottomleft'" in html
+    assert "er-legend" in html and "\\u003cdetails" in html
+    assert "disableClickPropagation" in html  # Klick auf die Legende verschiebt die Karte nicht
+
+
+def test_legend_follows_dark_mode():
+    from eagleradar.ui.style import COLORS_DARK
+
+    light = render(posts())
+    dark = build_map(posts(), dark=True).get_root().render()
+    assert f".er-legend {{ background: {COLORS['surface']}" in light
+    assert f".er-legend {{ background: {COLORS_DARK['surface']}" in dark
 
 
 def test_map_cannot_be_moved_far_from_berlin():

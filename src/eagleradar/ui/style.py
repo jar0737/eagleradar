@@ -113,6 +113,11 @@ MARKER_SHAPES = {
     "text": "circle",
     "bild": "diamond",
 }
+# Name der Meldungsart in Legende, Popup und Tooltip
+MEDIA_LABELS = {
+    "text": "Textmeldung",
+    "bild": "Bildmeldung",
+}
 
 
 def event_color(event_type: str) -> str:
