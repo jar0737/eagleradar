@@ -8,7 +8,7 @@ from html import escape
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from eagleradar.ui.style import COLORS, EVENT_TYPES, FONT_BODY, UNTYPED_ICON
+from eagleradar.ui.style import COLORS, EVENT_TYPES, FONT_BODY, MEDIA_LABELS, UNTYPED_ICON
 
 POPUP_WIDTH = 300
 MAX_TEXT = 280
@@ -68,6 +68,8 @@ def popup_html(
     if place:
         where = f"{place}, {locality}" if locality else place
         parts.append(f"<div {muted}>Ort: {escape(where)}</div>")
+    if _text(post.get("media_type")) == "bild":
+        parts.append(f"<div {muted}>{MEDIA_LABELS['bild']}</div>")
     parts += [
         f'<p style="margin: 6px 0">{escape(text)}</p>',
         f"<div {muted}>Quelle: {escape(post['source'].capitalize())}, {escape(who)}</div>",

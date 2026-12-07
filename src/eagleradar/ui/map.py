@@ -1,4 +1,6 @@
-"""Lagekarte mit einem Marker pro Beitrag (FA-02)."""
+"""Lagekarte mit einem Marker pro Beitrag (FA-02), Markerform nach Meldungsart (FA-08)."""
+
+from html import escape
 
 import folium
 import pandas as pd
@@ -8,7 +10,15 @@ from streamlit_folium import st_folium
 
 from eagleradar.ui.layout import FONTS_URL
 from eagleradar.ui.popup import POPUP_WIDTH, popup_html
-from eagleradar.ui.style import COLORS, EVENT_TYPES, FONT_BODY, UNTYPED_ICON
+from eagleradar.ui.style import (
+    COLORS,
+    COLORS_DARK,
+    EVENT_TYPES,
+    FONT_BODY,
+    MARKER_SHAPES,
+    MEDIA_LABELS,
+    UNTYPED_ICON,
+)
 
 # Startansicht wie im Mockup: Steglitz-Zehlendorf, von Wannsee bis Steglitz
 HOME = ((52.418, 13.17), (52.458, 13.34))
@@ -16,6 +26,8 @@ HOME = ((52.418, 13.17), (52.458, 13.34))
 LIMITS = {"min_lat": 51.9, "max_lat": 53.1, "min_lon": 12.4, "max_lon": 14.4}
 HEIGHT = 560
 MARKER_SIZE = 30
+# Kantenlänge der Raute: gedreht ist ihre Diagonale etwas größer als der Kreis, die Fläche gleich
+DIAMOND_SIZE = 25
 
 # OSM-Kacheln brauchen keinen Schlüssel (CARTO verlangt seit 2026 einen API-Key)
 _TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -63,20 +75,110 @@ def _event(event_type) -> dict | None:
     return EVENT_TYPES.get(event_type) if isinstance(event_type, str) else None
 
 
-def marker_html(event_type) -> str:
+def marker_shape(media_type) -> str:
+    """ "circle" für Text, "diamond" für Bild; fehlender oder unbekannter Typ zählt als Text."""
+    return MARKER_SHAPES.get(media_type, "circle") if isinstance(media_type, str) else "circle"
+
+
+def _shape_css(shape: str, color: str, size: int) -> str:
+    """Form ohne Symbol: Kreis oder auf die Spitze gestellte, leicht abgerundete Raute."""
+    if shape == "diamond":
+        side = round(DIAMOND_SIZE * size / MARKER_SIZE)
+        form = f"width: {side}px; height: {side}px; border-radius: 5px; transform: rotate(45deg);"
+    else:
+        form = f"width: {size}px; height: {size}px; border-radius: 50%;"
+    return (
+        f"grid-area: 1 / 1; box-sizing: border-box; {form} background: {color};"
+        " border: 2px solid #ffffff;"
+        " box-shadow: 0 0 0 1px rgb(7 35 44 / .3), 0 2px 6px rgb(7 35 44 / .3)"
+    )
+
+
+def marker_html(event_type, media_type="text", size: int = MARKER_SIZE) -> str:
+    """Farbe und Symbol nach Ereignistyp, Form nach Meldungsart (FA-08)."""
     event = _event(event_type)
     color = event["color"] if event else COLORS["muted"]
     ink = event["ink"] if event else "#ffffff"
     icon = event["icon"] if event else UNTYPED_ICON
-    size = MARKER_SIZE
+    shape = marker_shape(media_type)
+    glyph = round(17 * size / MARKER_SIZE)
+    # Form und Symbol liegen in derselben Rasterzelle: die Raute dreht sich, das Symbol nicht
     return (
-        f'<div style="width: {size}px; height: {size}px; box-sizing: border-box;'
-        f" display: grid; place-items: center; border-radius: 50%; background: {color};"
-        f" color: {ink}; border: 2px solid #ffffff;"
-        ' box-shadow: 0 0 0 1px rgb(7 35 44 / .3), 0 2px 6px rgb(7 35 44 / .3)">'
-        f'<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"'
-        f' aria-hidden="true">{icon}</svg></div>'
+        f'<div data-shape="{shape}" style="width: {size}px; height: {size}px;'
+        f' display: grid; place-items: center; color: {ink}">'
+        f'<div style="{_shape_css(shape, color, size)}"></div>'
+        f'<svg viewBox="0 0 24 24" width="{glyph}" height="{glyph}" fill="currentColor"'
+        f' aria-hidden="true" style="grid-area: 1 / 1; position: relative">{icon}</svg></div>'
     )
+
+
+def _legend_row(symbol: str, label: str) -> str:
+    return f'<li><span class="er-legend__sym">{symbol}</span>{escape(label)}</li>'
+
+
+def legend_html() -> str:
+    """Legende unten links: Ereignistypen (Farbe + Symbol) und Meldungsarten (Form)."""
+    types = "".join(
+        _legend_row(marker_html(key, size=20), event["label"]) for key, event in EVENT_TYPES.items()
+    )
+    types += _legend_row(marker_html(None, size=20), "Ohne Typ")
+    neutral = COLORS["muted"]
+    media = "".join(
+        _legend_row(
+            f'<span style="display: grid; place-items: center; width: 20px; height: 20px">'
+            f'<span style="{_shape_css(marker_shape(key), neutral, 20)}"></span></span>',
+            label,
+        )
+        for key, label in MEDIA_LABELS.items()
+    )
+    return (
+        '<details class="er-legend" open><summary>Legende</summary>'
+        f'<p class="er-legend__head">Ereignistyp</p><ul>{types}</ul>'
+        f'<p class="er-legend__head">Meldungsart</p><ul>{media}</ul>'
+        '<p class="er-legend__note">Zahl im Kreis: mehrere Meldungen in der Nähe</p>'
+        "</details>"
+    )
+
+
+_LEGEND_CSS = """<style>
+.er-legend {{ background: {surface}; color: {text}; border: 1px solid {rule};
+  border-radius: 10px; box-shadow: 0 2px 8px rgb(7 35 44 / .18);
+  font: 12.5px/1.3 '{font}', sans-serif; min-width: 160px; }}
+.er-legend summary {{ cursor: pointer; padding: 7px 12px; font-weight: 600;
+  list-style-position: inside; }}
+.er-legend[open] summary {{ border-bottom: 1px solid {rule}; }}
+.er-legend ul {{ list-style: none; margin: 0; padding: 2px 12px 6px; }}
+.er-legend li {{ display: flex; align-items: center; gap: 8px; padding: 1px 0; }}
+.er-legend__sym {{ display: inline-grid; place-items: center; width: 22px; height: 22px; }}
+.er-legend__head {{ margin: 0; padding: 6px 12px 0; color: {muted}; font-size: 11px;
+  font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }}
+.er-legend__note {{ margin: 0; padding: 4px 12px 10px; color: {muted}; font-size: 12px;
+  border-top: 1px solid {rule}; padding-top: 8px; }}
+</style>"""
+
+
+class _Legend(MacroElement):
+    """Legende als Leaflet-Steuerelement: klappt auf und zu, Klicks gehen nicht an die Karte."""
+
+    _template = Template(
+        "{% macro script(this, kwargs) %}"
+        "(function () {"
+        " var legend = L.control({position: 'bottomleft'});"
+        " legend.onAdd = function () {"
+        "  var box = L.DomUtil.create('div', 'er-legend-box');"
+        "  box.innerHTML = {{ this.html|tojson }};"
+        "  L.DomEvent.disableClickPropagation(box); L.DomEvent.disableScrollPropagation(box);"
+        "  return box;"
+        " };"
+        " legend.addTo({{ this._parent.get_name() }});"
+        "})();"
+        "{% endmacro %}"
+    )
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._name = "Legend"
+        self.html = legend_html()
 
 
 def base_map(dark: bool = False) -> folium.Map:
@@ -93,6 +195,19 @@ def base_map(dark: bool = False) -> folium.Map:
     )
     color, ink = _CLUSTER_COLORS[dark]
     header.add_child(Element(_CLUSTER_CSS.format(color=color, ink=ink, font=FONT_BODY)))
+    palette = {**COLORS, **COLORS_DARK} if dark else COLORS
+    header.add_child(
+        Element(
+            _LEGEND_CSS.format(
+                surface=palette["surface"],
+                text=palette["text"],
+                rule=palette["rule"],
+                muted=palette["muted"],
+                font=FONT_BODY,
+            )
+        )
+    )
+    m.add_child(_Legend())
     # Leere Häufung, damit das Plugin schon mit der Grundkarte geladen wird
     MarkerCluster().add_to(m)
     return m
@@ -109,10 +224,13 @@ def marker_layer(placed: pd.DataFrame) -> folium.FeatureGroup:
     for post in placed.to_dict("records"):
         event = _event(post["event_type"])
         label = event["label"] if event else "Ohne Typ"
+        media = post.get("media_type")
+        if marker_shape(media) == "diamond":
+            label = f"{label}, {MEDIA_LABELS['bild']}"
         folium.Marker(
             [post["lat"], post["lon"]],
             icon=folium.DivIcon(
-                html=marker_html(post["event_type"]),
+                html=marker_html(post["event_type"], media),
                 icon_size=(MARKER_SIZE, MARKER_SIZE),
                 icon_anchor=(half, half),
                 popup_anchor=(0, -half),
