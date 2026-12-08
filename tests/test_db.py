@@ -19,6 +19,7 @@ PROJECT_TABLES = {
     "geocode_cache",
     "places",
     "intersections",
+    "users",
 }
 
 

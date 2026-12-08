@@ -17,15 +17,11 @@ from eagleradar.ui.filters import (
     time_range,
 )
 from eagleradar.ui.layout import USER_KEY, footer, header, is_dark, setup_page
+from eagleradar.ui.login import login_page
 from eagleradar.ui.map import show_map
 from eagleradar.ui.unplaced import split_by_place, unplaced_list
 
-# Bis der Login fertig ist: Demo-Personen wie im Mockup, eine pro Rolle
-DEMO_USERS = {
-    "einsatz": {"name": "Tom Becker", "role": "einsatz", "org": "Feuerwehr"},
-    "analyse": {"name": "Mira Lehmann", "role": "analyse", "org": ""},
-}
-st.session_state.setdefault(USER_KEY, DEMO_USERS["einsatz"])
+st.session_state.setdefault(USER_KEY, None)  # niemand angemeldet: Login-Seite (FA-17)
 
 
 @st.cache_data(ttl=60, show_spinner=False)
@@ -64,19 +60,10 @@ def map_page() -> None:
 
 
 setup_page()
-header(active="karte")
 
 if st.session_state[USER_KEY] is None:
-    st.subheader("Du bist abgemeldet")
-    st.caption("Die Login-Seite folgt. Bis dahin mit einem Demo-Profil anmelden:")
-    with st.container(horizontal=True):
-        if st.button(":material/local_fire_department: Als Einsatzkraft", type="primary"):
-            st.session_state[USER_KEY] = DEMO_USERS["einsatz"]
-            st.rerun()
-        if st.button(":material/bar_chart: Als Analyst:in"):
-            st.session_state[USER_KEY] = DEMO_USERS["analyse"]
-            st.rerun()
+    login_page()  # eigene Kopfzeile wie im Mockup, ohne Menüleiste und Footer
 else:
+    header(active="karte")
     map_page()
-
-footer()
+    footer()

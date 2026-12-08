@@ -21,7 +21,8 @@ from eagleradar.ui.style import (
 APP_NAME = "EagleRadar"
 ASSETS = Path(__file__).parent / "assets"
 DARK_KEY = "er_dark"  # Zustand des Schalters in st.session_state
-USER_KEY = "user"  # angemeldete Person: {"name", "role" ("einsatz"/"analyse"), "org"} oder None
+# angemeldete Person: {"username", "name", "role" ("einsatz"/"analyse"), "org"} oder None
+USER_KEY = "user"
 
 FONTS_URL = (
     "https://fonts.googleapis.com/css2?family=Radio+Canada+Big:wght@500;700"
@@ -268,9 +269,9 @@ def header(active: str = "karte", counts: dict[str, int] | None = None) -> None:
                     f'<span class="er-rbadge">{role_badge(user)}</span></div>',
                     unsafe_allow_html=True,
                 )
-                # Profilseite folgt mit dem Login
+                # Profilseite ist ein eigenes Thema, kommt später
                 if st.button(":material/person: Mein Profil", width="stretch"):
-                    st.toast("Die Profilseite folgt mit dem Login.")
+                    st.toast("Die Profilseite folgt.")
                 st.button(
                     ":material/logout: Ausloggen",
                     key="er_logout",
