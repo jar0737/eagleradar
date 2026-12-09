@@ -128,3 +128,15 @@ SELECT DISTINCT ON (m.post_id)
 FROM place_mentions m
 WHERE m.geom IS NOT NULL
 ORDER BY m.post_id, (m.geocoded_by = 'intersection') DESC, m.confidence DESC NULLS LAST, m.id;
+
+-- Accounts for login and registration (FA-17). Passwords only as scrypt hash (eagleradar.auth).
+-- The role decides which pages someone sees; org is only set for Einsatzkräfte.
+CREATE TABLE IF NOT EXISTS users (
+    id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    username      TEXT        NOT NULL UNIQUE CHECK (username = lower(username)),
+    name          TEXT        NOT NULL,
+    password_hash TEXT        NOT NULL,
+    role          TEXT        NOT NULL CHECK (role IN ('einsatz', 'analyse')),
+    org           TEXT,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);

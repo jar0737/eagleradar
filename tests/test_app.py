@@ -1,4 +1,7 @@
-"""The whole app, run with Streamlit's AppTest. Posts come from data/sample, not the database."""
+"""The whole app, run with Streamlit's AppTest. Posts come from data/sample, not the database.
+
+Login (FA-17): the database functions in eagleradar.auth are replaced, so no database is needed.
+"""
 
 import contextlib
 from pathlib import Path
@@ -8,8 +11,10 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
+from eagleradar import auth
 from eagleradar.ingest.import_posts import DATA_FILE, read_posts
 from eagleradar.ui.data import POST_COLUMNS
+from eagleradar.ui.layout import USER_KEY
 
 APP = Path(__file__).resolve().parents[1] / "src" / "eagleradar" / "app.py"
 
@@ -30,11 +35,18 @@ def sample_posts() -> pd.DataFrame:
     return frame[POST_COLUMNS]
 
 
-def run_app(monkeypatch, posts: pd.DataFrame) -> AppTest:
+TOM = {"username": "einsatz", "name": "Tom Becker", "role": "einsatz", "org": "Feuerwehr"}
+MIRA = {"username": "analyse", "name": "Mira Lehmann", "role": "analyse", "org": ""}
+
+
+def run_app(monkeypatch, posts: pd.DataFrame, user: dict | None = TOM) -> AppTest:
     monkeypatch.setattr("eagleradar.db.connect", lambda **kwargs: contextlib.nullcontext())
     monkeypatch.setattr("eagleradar.ui.data.load_posts", lambda conn: posts)
+    monkeypatch.setattr("eagleradar.auth.ensure_demo_users", lambda conn: None)
     st.cache_data.clear()
-    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app = AppTest.from_file(str(APP), default_timeout=30)
+    app.session_state[USER_KEY] = user
+    app.run()
     assert not app.exception, app.exception
     return app
 
@@ -50,7 +62,7 @@ def caption(app: AppTest) -> str:
 
 def map_markers(app: AppTest) -> int:
     # st_folium ist eine eigene Komponente; AppTest kennt nur ihre Argumente
-    (component,) = [e for e in app.get("component_instance")]
+    (component,) = (e for e in app.get("component_instance"))
     return component.proto.json_args.count("L.marker(")
 
 
@@ -72,3 +84,132 @@ def test_source_filter_changes_the_list(app):
 def test_empty_database_explains_the_import(monkeypatch):
     app = run_app(monkeypatch, sample_posts().iloc[0:0])
     assert "import_posts" in app.info[0].value
+
+
+# --- Login und Registrierung (FA-17) ---
+
+
+@pytest.fixture
+def signed_out(monkeypatch) -> AppTest:
+    accounts = {"einsatz": ("demo1234", TOM)}
+
+    def authenticate(conn, username, password):
+        found = accounts.get(auth.normalize_username(username))
+        return found[1] if found and found[0] == password else None
+
+    def register(conn, username, name, password, repeat, role, org=None):
+        auth.validate_registration(username, name, password, repeat, role, org)
+        if auth.normalize_username(username) in accounts:
+            raise auth.AuthError("Diesen Benutzernamen gibt es schon.")
+        return {"username": username, "name": name, "role": role, "org": org or ""}
+
+    monkeypatch.setattr("eagleradar.auth.authenticate", authenticate)
+    monkeypatch.setattr("eagleradar.auth.register", register)
+    return run_app(monkeypatch, sample_posts(), user=None)
+
+
+def nav_links(app: AppTest) -> str:
+    return next(m.value for m in app.markdown if 'class="er-nav"' in m.value)
+
+
+def test_signed_out_sees_the_login_page_without_menu(signed_out):
+    assert signed_out.text_input(key="er_login_user")
+    assert signed_out.text_input(key="er_login_pass")
+    assert not signed_out.get("component_instance")  # keine Karte ohne Login
+    assert not any('class="er-nav"' in m.value for m in signed_out.markdown)  # keine Menüleiste
+    page = " ".join(m.value for m in signed_out.markdown)
+    assert "Startseite" in page and "Hinweise aus Social Media" in page
+
+
+def test_login_shows_the_map(signed_out):
+    signed_out.text_input(key="er_login_user").input("Einsatz")
+    signed_out.text_input(key="er_login_pass").input("demo1234")
+    signed_out.button(key="er_login_submit").click().run()
+    assert signed_out.session_state[USER_KEY] == TOM
+    assert caption(signed_out).startswith("84 von 84")
+
+
+def test_wrong_password_is_explained(signed_out):
+    signed_out.text_input(key="er_login_user").input("einsatz")
+    signed_out.text_input(key="er_login_pass").input("falsch")
+    signed_out.button(key="er_login_submit").click().run()
+    assert signed_out.session_state[USER_KEY] is None
+    assert "falsch" in signed_out.error[0].value
+
+
+def test_empty_login_asks_for_input(signed_out):
+    signed_out.button(key="er_login_submit").click().run()
+    assert "Bitte Benutzername und Passwort" in signed_out.error[0].value
+
+
+def open_register(app: AppTest, role: str) -> AppTest:
+    app.button_group(key="er_auth_mode").set_value("register").run()
+    app.radio(key="er_reg_role").set_value(role).run()
+    return app
+
+
+def fill_register(app: AppTest, first: str, last: str, username: str) -> None:
+    app.text_input(key="er_reg_first").input(first)
+    app.text_input(key="er_reg_last").input(last)
+    app.text_input(key="er_reg_user").input(username)
+    app.text_input(key="er_reg_pass").input("sicher-123")
+    app.text_input(key="er_reg_repeat").input("sicher-123")
+
+
+def submit_register(app: AppTest) -> None:
+    app.button(key="er_reg_submit").click().run()
+
+
+def test_register_shows_einsatzkraft_first(signed_out):
+    signed_out.button_group(key="er_auth_mode").set_value("register").run()
+    assert signed_out.radio(key="er_reg_role").value == "einsatz"  # wie im Mockup vorausgewählt
+    assert signed_out.selectbox(key="er_reg_org")
+
+
+def test_register_as_analyst_signs_in(signed_out):
+    app = open_register(signed_out, "analyse")
+    assert not app.selectbox  # Organisation nur für Einsatzkräfte
+    fill_register(app, "Neu", "Nutzerin", "neu.nutzerin")
+    submit_register(app)
+    assert app.session_state[USER_KEY]["name"] == "Neu Nutzerin"
+    assert app.session_state[USER_KEY]["role"] == "analyse"
+    assert "Zu prüfen" in nav_links(app)  # Analyst:innen sehen mehr Menüpunkte
+
+
+def test_register_as_einsatzkraft_needs_organisation(signed_out):
+    app = open_register(signed_out, "einsatz")
+    fill_register(app, "Tom", "B", "tom.b")
+    submit_register(app)
+    assert "Organisation" in app.error[0].value
+    app.selectbox(key="er_reg_org").set_value("THW")
+    submit_register(app)
+    assert app.session_state[USER_KEY]["org"] == "THW"
+    assert "Zu prüfen" not in nav_links(app)
+
+
+def test_register_needs_first_and_last_name(signed_out):
+    app = open_register(signed_out, "analyse")
+    fill_register(app, "Nur", "  ", "nur.vorname")
+    submit_register(app)
+    assert "Vor- und Nachnamen" in app.error[0].value
+
+
+def test_taken_username_is_explained(signed_out):
+    app = open_register(signed_out, "analyse")
+    fill_register(app, "Noch", "ein Tom", "einsatz")
+    submit_register(app)
+    assert "gibt es schon" in app.error[0].value
+    assert app.session_state[USER_KEY] is None
+
+
+def test_menu_depends_on_role(monkeypatch):
+    einsatz = nav_links(run_app(monkeypatch, sample_posts(), user=TOM))
+    analyse = nav_links(run_app(monkeypatch, sample_posts(), user=MIRA))
+    assert "Lagekarte" in einsatz and "Zu prüfen" not in einsatz
+    assert "Zu prüfen" in analyse and "Statistik" in analyse
+
+
+def test_logout_goes_back_to_login(app):
+    app.button(key="er_logout").click().run()
+    assert app.session_state[USER_KEY] is None
+    assert app.text_input(key="er_login_user")

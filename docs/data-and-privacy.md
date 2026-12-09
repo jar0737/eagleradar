@@ -13,6 +13,9 @@ Team rules for handling social media data. Check them with your supervisor and a
    and `data/processed/` are git-ignored.
 5. **Purpose limitation:** data is used only for this project and deleted at the end.
 6. Screenshots for slides and the report use **synthetic** data only.
+7. **App accounts (FA-17):** only username, display name, role and (for Einsatzkräfte) the
+   organisation. Passwords are stored only as a salted scrypt hash (`eagleradar.auth`), never in
+   clear text. The demo accounts `einsatz` and `analyse` use the public password `demo1234`.
 
 ## Live data (e.g. Bluesky)
 
