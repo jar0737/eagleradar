@@ -17,6 +17,7 @@ import psycopg
 from eagleradar.db import connect
 from eagleradar.geo.gazetteer import normalize, read_crossings_db, read_db
 from eagleradar.geo.geocoder import CROSSING, Geocoder, geocode_mentions
+from eagleradar.geo.nominatim import from_env
 from eagleradar.nlp.place_extractor import extract_places, match_gazetteer, merge_places
 from eagleradar.nlp.regex_detector import find_regex_places
 
@@ -51,8 +52,11 @@ def find_crossings(text: str, names: list[str], geocoder: Geocoder) -> list[str]
     return [f"{a}{CROSSING}{b}" for a, b in pairs if geocoder.crossings(a, b)]
 
 
-def run(conn: psycopg.Connection, predictions: Path | None = None) -> Counter:
-    """Alle Beiträge durchgehen. Der Aufrufer committet."""
+def run(conn: psycopg.Connection, predictions: Path | None = None, online=None) -> Counter:
+    """Alle Beiträge durchgehen. Der Aufrufer committet.
+
+    `online`: Nominatim für Orte, die die Ortsliste nicht kennt (FA-13), None = nur offline.
+    """
     posts = conn.execute("SELECT id, source_post_id, text FROM posts ORDER BY id").fetchall()
     report = Counter(posts=len(posts))
     rows = []
@@ -85,7 +89,7 @@ def run(conn: psycopg.Connection, predictions: Path | None = None) -> Counter:
                 {"id": source_post_id, "place_mentions": [p[0] for p in places], "event_type": None}
             )
 
-    report.update(geocode_mentions(conn, geocoder))
+    report.update(geocode_mentions(conn, geocoder, online))
 
     if predictions:
         lines = (json.dumps(row, ensure_ascii=False) for row in rows)
@@ -102,15 +106,21 @@ def main() -> None:
         with connect(connect_timeout=5) as conn:
             if conn.execute("SELECT count(*) FROM places").fetchone()[0] == 0:
                 raise SystemExit("Keine Orte geladen: uv run python -m eagleradar.geo.gazetteer")
-            report = run(conn, args.predictions)
+            online = from_env()
+            report = run(conn, args.predictions, online)
     except psycopg.OperationalError as exc:
         raise SystemExit(f"Datenbank nicht erreichbar (docker compose up -d): {exc}") from exc
 
     print(
         f"{report['posts']} Beiträge, {report['with_place']} mit Ortsangabe. "
-        f"Geocoding: {report['found']} verortet, {report['ambiguous']} mehrdeutig, "
-        f"{report['unknown']} unbekannt. Kreuzungen: {report['crossings']}."
+        f"Geocoding: {report['found']} verortet ({report['nominatim']} über Nominatim), "
+        f"{report['ambiguous']} mehrdeutig, {report['unknown']} unbekannt. "
+        f"Kreuzungen: {report['crossings']}."
     )
+    if online is None:
+        print("Nominatim aus (GEOCODER_ONLINE=0).")
+    elif online.error:
+        print(f"Nominatim nicht nutzbar, offline weitergemacht: {online.error}")
     if not HAS_GLINER:
         print("Ohne GLiNER, nur Regex (uv sync --extra nlp).")
 

@@ -13,11 +13,21 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from itertools import product
-from math import cos, hypot, radians
+from typing import TYPE_CHECKING
 
 import psycopg
 
-from eagleradar.geo.gazetteer import Crossing, Place, normalize, read_crossings_db, read_db
+from eagleradar.geo.gazetteer import (
+    Crossing,
+    Place,
+    distance_m,
+    normalize,
+    read_crossings_db,
+    read_db,
+)
+
+if TYPE_CHECKING:  # nominatim imports this module
+    from eagleradar.geo.nominatim import Nominatim
 
 AREAS = ("locality", "district")  # most precise first
 # Which place represents several that are at the same spot, e.g. a station and its street.
@@ -142,14 +152,10 @@ def _spellings(norm: str) -> Iterator[str]:
         yield short[:-1]
 
 
-def _distance_m(a: Place, b: Place) -> float:
-    return hypot((a.lat - b.lat) * 111_200, (a.lon - b.lon) * 111_200 * cos(radians(a.lat)))
-
-
 def _same_spot(a: Place, b: Place) -> bool:
     if a.kind == b.kind == "street" and a.name == b.name:
         return a.part == b.part
-    return _distance_m(a, b) <= SAME_SPOT_M
+    return distance_m((a.lat, a.lon), (b.lat, b.lon)) <= SAME_SPOT_M
 
 
 def _group(places: list[Place]) -> list[list[Place]]:
@@ -166,11 +172,15 @@ def _representative(places: list[Place]) -> Place:
     return min(places, key=lambda p: (PRIORITY[p.kind], -p.length_m))
 
 
-def geocode_mentions(conn: psycopg.Connection, geocoder: Geocoder | None = None) -> Counter:
+def geocode_mentions(
+    conn: psycopg.Connection, geocoder: Geocoder | None = None, online: "Nominatim | None" = None
+) -> Counter:
     """Geocode all mentions without coordinates and store the result. The caller commits.
 
-    Coordinates that exist already (set by hand, Nominatim, ...) are never changed. Running it
-    again after an update of the gazetteer retries the ambiguous and unknown names.
+    `online` (nominatim.Nominatim) is asked for names the gazetteer does not know; ambiguous
+    ones are not sent, it would only guess. Coordinates that exist already (set by hand, ...)
+    are never changed. Running it again after an update of the gazetteer retries the ambiguous
+    and unknown names.
     """
     geocoder = geocoder or Geocoder(read_db(conn), read_crossings_db(conn))
     rows = conn.execute(
@@ -183,18 +193,28 @@ def geocode_mentions(conn: psycopg.Connection, geocoder: Geocoder | None = None)
     with conn.cursor() as cur:
         for mention_id, text, others in rows:
             result = geocoder.geocode(text, hints=others)
-            counts[result.status] += 1
+            status, point = result.status, None
             if result.place:
+                point = result.place.lat, result.place.lon
                 by = "intersection" if result.place.kind == "intersection" else "gazetteer"
+            elif status == "unknown" and online:
+                by = "nominatim"
+                point = online.lookup(conn, text)
+                if point:
+                    status = "found"
+                    counts["nominatim"] += 1  # also counted in 'found'
+            counts[status] += 1
+            if point:
+                lat, lon = point
                 cur.execute(
                     "UPDATE place_mentions SET geocode_status = 'found', geocoded_by = %s,"
                     " geom = ST_SetSRID(ST_MakePoint(%s, %s), 4326) WHERE id = %s",
-                    (by, result.place.lon, result.place.lat, mention_id),
+                    (by, lon, lat, mention_id),
                 )
             else:
                 cur.execute(
                     "UPDATE place_mentions SET geocode_status = %s WHERE id = %s",
-                    (result.status, mention_id),
+                    (status, mention_id),
                 )
     return counts
 
@@ -207,6 +227,7 @@ def _print_result(result: Result) -> None:
 
 def main() -> None:
     from eagleradar.db import connect
+    from eagleradar.geo.nominatim import from_env
 
     try:
         with connect(connect_timeout=5) as conn:
@@ -215,7 +236,7 @@ def main() -> None:
             if len(sys.argv) > 1:
                 _print_result(Geocoder(read_db(conn)).geocode(sys.argv[1], hints=sys.argv[2:]))
             else:
-                counts = geocode_mentions(conn)
+                counts = geocode_mentions(conn, online=from_env())
                 print(", ".join(f"{n} {status}" for status, n in counts.items()) or "nothing to do")
     except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
         raise SystemExit("The database schema is outdated. Run db/schema.sql first.") from None
