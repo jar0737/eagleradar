@@ -11,10 +11,10 @@ import psycopg
 import streamlit as st
 
 from eagleradar import auth, db
-from eagleradar.ui.layout import ASSETS, DARK_KEY, USER_KEY, is_dark
+from eagleradar.ui.layout import ASSETS, DARK_KEY, USER_KEY, VIEW_KEY, is_dark
 from eagleradar.ui.style import COLORS, COLORS_DARK, FONT_BODY, FONT_DISPLAY, ROLES
 
-MODE_KEY = "er_auth_mode"  # "login" oder "register"; die Startseite (FA-18) setzt "register"
+MODE_KEY = "er_auth_mode"  # "login" oder "register"; die Startseite (FA-18) wählt den Reiter
 ROLE_KEY = "er_reg_role"
 MODES = {"login": "Anmelden", "register": "Registrieren"}
 ROLE_CARDS = {
@@ -31,6 +31,17 @@ SCHEMA_HINT = (
     "`docker exec -i eagleradar-db psql -U eagleradar -d eagleradar < db/schema.sql`"
 )
 DB_HINT = "Die Datenbank ist nicht erreichbar. Starten mit: `docker compose up -d`"
+
+
+def go_auth(mode: str) -> None:
+    """Login-Seite mit Reiter "login" oder "register" öffnen (Knöpfe der Startseite)."""
+    st.session_state[VIEW_KEY] = "auth"
+    st.session_state[MODE_KEY] = mode
+
+
+def go_start() -> None:
+    """Zurück zur Startseite."""
+    st.session_state[VIEW_KEY] = "start"
 
 
 @cache
@@ -70,11 +81,11 @@ def _css() -> str:
 /* Kopfzeile: links zurück zur Startseite, rechts Hell/Dunkel */
 .st-key-er_authtop {{ padding: 14px 12px 0; justify-content: space-between; align-items: center; }}
 .st-key-er_authtop > div {{ width: auto !important; flex: none !important; }}
-.er-back, .er-back:visited {{ display: inline-flex; align-items: center; gap: 6px;
-  padding: 8px 12px 8px 8px; border-radius: 8px; color: {c["text"]} !important;
-  font-weight: 600; font-size: 15px; text-decoration: none !important; }}
-.er-back:hover {{ background: {c["surface"]}; }}
-.er-back svg {{ width: 18px; height: 18px; }}
+.st-key-er_back button {{ border: 0 !important; background: none !important; box-shadow: none;
+  padding: 8px 12px 8px 6px; min-height: 0; border-radius: 8px; }}
+.st-key-er_back button:hover {{ background: {c["surface"]} !important; }}
+.st-key-er_back button p, .st-key-er_back button [data-testid="stIconMaterial"] {{
+  color: {c["text"]} !important; font-weight: 600; font-size: 15px; }}
 .st-key-er_authtop .st-key-er_theme {{ border-color: {c["rule"]}; background: {c["surface"]}; }}
 .st-key-er_authtop .st-key-er_theme [data-testid="stWidgetLabel"] p {{
   color: {c["muted"]} !important; }}
@@ -198,14 +209,8 @@ def _sign_in(user: dict) -> None:
 
 
 def _top_bar() -> None:
-    with st.container(key="er_authtop", horizontal=True):
-        st.markdown(
-            '<a class="er-back" href="/" target="_self">'
-            '<svg viewBox="0 0 24 24" aria-hidden="true">'
-            '<path d="M14.5 5 8 12l6.5 7" fill="none" stroke="currentColor" stroke-width="2.4"'
-            ' stroke-linecap="round" stroke-linejoin="round"/></svg>Startseite</a>',
-            unsafe_allow_html=True,
-        )
+    with st.container(key="er_authtop", horizontal=True, vertical_alignment="center"):
+        st.button("Startseite", icon=":material/chevron_left:", key="er_back", on_click=go_start)
         with st.container(key="er_theme", width="content"):
             icon = ":material/dark_mode:" if is_dark() else ":material/light_mode:"
             st.toggle(icon, key=DARK_KEY)
@@ -331,11 +336,11 @@ def login_page() -> None:
             unsafe_allow_html=True,
         )
         with st.container(key="er_auth"):
+            st.session_state.setdefault(MODE_KEY, "login")
             mode = st.segmented_control(
                 "Zugang",
                 list(MODES),
                 format_func=MODES.get,
-                default="login",
                 required=True,
                 key=MODE_KEY,
                 label_visibility="collapsed",
