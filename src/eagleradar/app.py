@@ -16,9 +16,10 @@ from eagleradar.ui.filters import (
     no_match,
     time_range,
 )
-from eagleradar.ui.layout import USER_KEY, footer, header, is_dark, setup_page
+from eagleradar.ui.layout import USER_KEY, VIEW_KEY, footer, header, is_dark, setup_page
 from eagleradar.ui.login import login_page
 from eagleradar.ui.map import show_map
+from eagleradar.ui.start import start_page
 from eagleradar.ui.unplaced import split_by_place, unplaced_list
 
 st.session_state.setdefault(USER_KEY, None)  # niemand angemeldet: Login-Seite (FA-17)
@@ -62,7 +63,11 @@ def map_page() -> None:
 setup_page()
 
 if st.session_state[USER_KEY] is None:
-    login_page()  # eigene Kopfzeile wie im Mockup, ohne Menüleiste und Footer
+    # ohne Login: erst die Startseite (FA-18), von dort zur Login-Seite (FA-17)
+    if st.session_state.get(VIEW_KEY) == "auth":
+        login_page()  # eigene Kopfzeile wie im Mockup, ohne Menüleiste und Footer
+    else:
+        start_page()
 else:
     header(active="karte")
     map_page()

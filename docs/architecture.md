@@ -22,7 +22,7 @@ The current implementation is still in progress. Not all pipeline components are
 | `db.py` | Database access | Post records | Stored records |
 | `auth.py` | Accounts for login and registration (FA-17): scrypt password hash, demo accounts | Username, password, role | Signed-in person (`st.session_state["user"]`) |
 | `pipeline.py` | Find places in all posts, save them, geocode: `python -m eagleradar.pipeline` | `posts` | `place_mentions` with coordinates |
-| `app.py` | Streamlit user interface; without a signed-in person it shows the login page (`ui/login.py`) | Processed data | Dashboard |
+| `app.py` | Streamlit user interface; without a signed-in person it shows the start page (`ui/start.py`, FA-18) and from there the login page (`ui/login.py`) | Processed data | Dashboard |
 | `scripts/evaluate.py` | Evaluate predictions | Labelled data and predictions | Evaluation metrics |
 
 ### `geo/`: Geocoding

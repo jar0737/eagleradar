@@ -23,6 +23,7 @@ ASSETS = Path(__file__).parent / "assets"
 DARK_KEY = "er_dark"  # Zustand des Schalters in st.session_state
 # angemeldete Person: {"username", "name", "role" ("einsatz"/"analyse"), "org"} oder None
 USER_KEY = "user"
+VIEW_KEY = "er_view"  # ohne Login: "start" (Startseite, FA-18) oder "auth" (Login-Seite, FA-17)
 
 FONTS_URL = (
     "https://fonts.googleapis.com/css2?family=Radio+Canada+Big:wght@500;700"
@@ -168,6 +169,9 @@ h1, h2, h3 {{ font-family: '{FONT_DISPLAY}', sans-serif; color: {c["text"]} !imp
 .st-key-er_logout button p,
 .st-key-er_logout button [data-testid="stIconMaterial"] {{ color: {c["mark"]} !important; }}
 
+/* Keine Link-Symbole an Überschriften (Streamlit setzt sie sonst automatisch) */
+[data-testid="stHeaderActionElements"] {{ display: none !important; }}
+
 /* Footer */
 .er-foot {{
   background: {c["night"]}; color: {COLORS["night_muted"]}; font-size: 13px;
@@ -223,6 +227,7 @@ def _role_css(role: str) -> str:
 
 def _logout() -> None:
     st.session_state[USER_KEY] = None
+    st.session_state[VIEW_KEY] = "start"  # wie im Mockup: nach dem Abmelden zur Startseite
 
 
 def header(active: str = "karte", counts: dict[str, int] | None = None) -> None:

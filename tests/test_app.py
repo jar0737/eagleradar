@@ -14,7 +14,7 @@ from streamlit.testing.v1 import AppTest
 from eagleradar import auth
 from eagleradar.ingest.import_posts import DATA_FILE, read_posts
 from eagleradar.ui.data import POST_COLUMNS
-from eagleradar.ui.layout import USER_KEY
+from eagleradar.ui.layout import USER_KEY, VIEW_KEY
 
 APP = Path(__file__).resolve().parents[1] / "src" / "eagleradar" / "app.py"
 
@@ -39,13 +39,17 @@ TOM = {"username": "einsatz", "name": "Tom Becker", "role": "einsatz", "org": "F
 MIRA = {"username": "analyse", "name": "Mira Lehmann", "role": "analyse", "org": ""}
 
 
-def run_app(monkeypatch, posts: pd.DataFrame, user: dict | None = TOM) -> AppTest:
+def run_app(
+    monkeypatch, posts: pd.DataFrame, user: dict | None = TOM, view: str | None = None
+) -> AppTest:
     monkeypatch.setattr("eagleradar.db.connect", lambda **kwargs: contextlib.nullcontext())
     monkeypatch.setattr("eagleradar.ui.data.load_posts", lambda conn: posts)
     monkeypatch.setattr("eagleradar.auth.ensure_demo_users", lambda conn: None)
     st.cache_data.clear()
     app = AppTest.from_file(str(APP), default_timeout=30)
     app.session_state[USER_KEY] = user
+    if view:
+        app.session_state[VIEW_KEY] = view
     app.run()
     assert not app.exception, app.exception
     return app
@@ -105,7 +109,7 @@ def signed_out(monkeypatch) -> AppTest:
 
     monkeypatch.setattr("eagleradar.auth.authenticate", authenticate)
     monkeypatch.setattr("eagleradar.auth.register", register)
-    return run_app(monkeypatch, sample_posts(), user=None)
+    return run_app(monkeypatch, sample_posts(), user=None, view="auth")
 
 
 def nav_links(app: AppTest) -> str:
@@ -119,6 +123,14 @@ def test_signed_out_sees_the_login_page_without_menu(signed_out):
     assert not any('class="er-nav"' in m.value for m in signed_out.markdown)  # keine Menüleiste
     page = " ".join(m.value for m in signed_out.markdown)
     assert "Startseite" in page and "Hinweise aus Social Media" in page
+
+
+def test_login_then_logout_ends_on_start_page(signed_out):
+    signed_out.text_input(key="er_login_user").input("einsatz")
+    signed_out.text_input(key="er_login_pass").input("demo1234")
+    signed_out.button(key="er_login_submit").click().run()
+    signed_out.button(key="er_logout").click().run()
+    assert "Sehen, wo Hilfe gebraucht wird." in page_text(signed_out)
 
 
 def test_login_shows_the_map(signed_out):
@@ -209,7 +221,70 @@ def test_menu_depends_on_role(monkeypatch):
     assert "Zu prüfen" in analyse and "Statistik" in analyse
 
 
-def test_logout_goes_back_to_login(app):
+def test_logout_goes_back_to_start_page(app):
     app.button(key="er_logout").click().run()
     assert app.session_state[USER_KEY] is None
-    assert app.text_input(key="er_login_user")
+    assert "Sehen, wo Hilfe gebraucht wird." in page_text(app)
+
+
+# --- Startseite (FA-18) ---
+
+
+def page_text(app: AppTest) -> str:
+    return " ".join(m.value for m in app.markdown)
+
+
+@pytest.fixture
+def start(monkeypatch) -> AppTest:
+    return run_app(monkeypatch, sample_posts(), user=None)
+
+
+def test_signed_out_sees_the_start_page_first(start):
+    text = page_text(start)
+    assert "Sehen, wo Hilfe gebraucht wird." in text
+    assert "In drei Schritten zum Lagebild" in text and "Für wen" in text
+    assert "Einsatzkräfte" in text and "Analyst:innen" in text
+    assert not start.text_input  # noch keine Login-Felder
+    assert not start.get("component_instance")  # keine Karte
+    assert start.toggle(key="er_dark")  # Hell/Dunkel in der Kopfzeile
+
+
+@pytest.mark.parametrize(
+    ("button", "tab"),
+    [
+        ("er_nav_login", "login"),
+        ("er_nav_register", "register"),
+        ("er_hero_register", "register"),
+        ("er_hero_login", "login"),
+        ("er_cta_register", "register"),
+        ("er_cta_login", "login"),
+    ],
+)
+def test_buttons_open_the_login_page_with_the_right_tab(start, button, tab):
+    start.button(key=button).click().run()
+    assert start.button_group(key="er_auth_mode").value == tab
+    if tab == "register":
+        assert start.text_input(key="er_reg_first")
+    else:
+        assert start.text_input(key="er_login_user")
+
+
+def test_headings_have_no_link_symbol(start):
+    from eagleradar.ui.layout import _css
+    from eagleradar.ui.style import COLORS
+
+    assert '[data-testid="stHeaderActionElements"] { display: none !important; }' in _css(COLORS)
+
+
+def test_back_to_start_page(start):
+    start.button(key="er_nav_login").click().run()
+    start.button(key="er_back").click().run()
+    assert "Sehen, wo Hilfe gebraucht wird." in page_text(start)
+    start.button(key="er_cta_register").click().run()  # zweites Mal: Reiter stimmt wieder
+    assert start.button_group(key="er_auth_mode").value == "register"
+
+
+def test_signed_in_skips_the_start_page(monkeypatch):
+    app = run_app(monkeypatch, sample_posts(), user=MIRA)
+    assert "Sehen, wo Hilfe gebraucht wird." not in page_text(app)
+    assert caption(app).startswith("84 von 84")
