@@ -35,9 +35,9 @@ The current implementation is still in progress. Not all pipeline components are
 
 | Result (`geocode_status`) | Meaning | Coordinates |
 |---|---|---|
-| `found` | one place fits | yes, `geocoded_by = 'gazetteer'` |
+| `found` | one place fits | yes, `geocoded_by = 'gazetteer'` (or `'nominatim'`, below) |
 | `ambiguous` | several places fit ("Hauptstraße"), `Result.candidates` lists them | no |
-| `unknown` | not in the list | no |
+| `unknown` | not in the list, and Nominatim found nothing | no |
 
 - Names are compared with `normalize()` ("Tiergartenstr." = "Tiergartenstraße"). Inflected forms
   ("Argentinischen Allee") and house numbers are handled. **`nlp/` should use the same function.**
@@ -50,6 +50,13 @@ The current implementation is still in progress. Not all pipeline components are
   `"A / B"`; the geocoder places it at the crossing (`geocoded_by = 'intersection'`).
   Streets that meet more than once need an Ortsteil from the post, else it is `ambiguous`.
 - The view `post_locations` gives one point per post for the map: a crossing comes first.
+- Online fallback (FA-13, `geo/nominatim.py`): names the list does not know are sent to
+  Nominatim, limited to Berlin (`geocoded_by = 'nominatim'`). On by default, `GEOCODER_ONLINE=0`
+  turns it off. Ambiguous names and crossings are not sent. A hit counts only if it is named
+  like the mention and all such hits are at one spot. Max 1 request/s; every answer, also
+  "nothing found", is kept in `geocode_cache`. After the first network error the run goes on
+  offline (NFA-07). Library code is offline unless a caller passes `online=`, so tests never
+  use the network.
 
 ### `ui/filters.py`: filters (FA-07)
 
@@ -114,6 +121,7 @@ and the correct answers under `expected`; see [evaluation.md](evaluation.md#test
 | Synthetic test data | Real social media posts | Protect privacy |
 | Modular architecture | Single large application | Easier testing and maintenance |
 | Local gazetteer for geocoding | Nominatim only | works offline (FA-06), no request limit |
+| Nominatim only as fallback, on by default | always online, or opt-in | fewer unknown places (FA-13), demo still works offline |
 | Ambiguous names get no coordinates | prefer Steglitz-Zehlendorf | a wrong marker could send help to the wrong place |
 
 ## Known Limitations

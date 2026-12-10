@@ -14,6 +14,7 @@ import csv
 import re
 import unicodedata
 from dataclasses import dataclass
+from math import cos, hypot, radians
 from pathlib import Path
 
 import psycopg
@@ -64,6 +65,11 @@ class Crossing:
     lon: float
     locality: str | None = None
     district: str | None = None
+
+
+def distance_m(a: tuple[float, float], b: tuple[float, float]) -> float:
+    """Distance in metres between two (lat, lon) points; exact enough within a city."""
+    return hypot((a[0] - b[0]) * 111_200, (a[1] - b[1]) * 111_200 * cos(radians(a[0])))
 
 
 def normalize(name: str) -> str:
