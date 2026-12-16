@@ -388,6 +388,7 @@ source = { editable = "." }
 dependencies = [
     { name = "folium" },
     { name = "geopy" },
+    { name = "opencv-python-headless" },
     { name = "pandas" },
     { name = "pillow" },
     { name = "psycopg", extra = ["binary"] },
@@ -442,6 +443,7 @@ requires-dist = [
     { name = "geopandas", marker = "extra == 'osm'", specifier = ">=1.0" },
     { name = "geopy", specifier = ">=2.4" },
     { name = "gliner", marker = "extra == 'nlp'", specifier = ">=0.2.30" },
+    { name = "opencv-python-headless", specifier = ">=5.0.0.93" },
     { name = "opencv-python-headless", marker = "extra == 'vision'", specifier = ">=4.10" },
     { name = "osmnx", marker = "extra == 'osm'", specifier = ">=1.9" },
     { name = "pandas", specifier = ">=2.2" },
